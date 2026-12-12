@@ -96,7 +96,7 @@ def _segment_physics(seg, velocity_dict, rho, target_mtow, payload_mass_kg, g, v
     return out
 
 
-def _segment_checks(p, op, T_req, active_max_amp, active_max_power, prop_is_generic, is_last):
+def _segment_checks(p, op, T_req, active_max_amp, active_max_power, esc_max_current, prop_is_generic, is_last):
     checks = []
     sid = p["id"]
 
@@ -105,14 +105,17 @@ def _segment_checks(p, op, T_req, active_max_amp, active_max_power, prop_is_gene
     if status == "idle":
         checks.append(("pass", "Thrust: none needed (gliding)."))
     elif status == "no_thrust":
+        limit = f" (limited by the {esc_max_current:g} A ESC)" if op.get("esc_limited") else ""
         checks.append((
             "fail",
             f"Thrust: needs {T_req:.2f} N but the motor and propeller give at most {op['T_max']:.2f} N "
-            f"at {p['V_op']:.1f} m/s.",
+            f"at {p['V_op']:.1f} m/s{limit}.",
         ))
     else:
         level = "warn" if op["Throttle"] > THROTTLE_WARN else "pass"
         extra = " Little thrust margin left." if level == "warn" else ""
+        if op.get("esc_limited"):
+            extra += f" Maximum thrust is limited by the {esc_max_current:g} A ESC."
         checks.append((
             level,
             f"Thrust: {T_req:.2f} N of {op['T_max']:.2f} N available, throttle {op['Throttle'] * 100:.0f}%.{extra}",
@@ -156,6 +159,11 @@ def _segment_checks(p, op, T_req, active_max_amp, active_max_power, prop_is_gene
                 f"Motor limit: {op['Motor Current']:.1f} A of {active_max_amp:g} A, "
                 f"{op['Motor Power']:.0f} W of {active_max_power:g} W.",
             ))
+        checks.append((
+            "pass",
+            f"ESC: {op['Motor Current']:.1f} A of {esc_max_current:g} A "
+            f"({op['Motor Current'] / esc_max_current * 100:.0f}%).",
+        ))
 
         # Propeller data
         eta = op["Prop Efficiency"]
@@ -211,6 +219,7 @@ def render(
     cl_max_est,
     eta_motor_esc,
     eta_esc,
+    esc_max_current,
     active_prop_dia_inch,
     v_batt_nominal,
     active_kv,
@@ -271,11 +280,11 @@ def render(
 
         op = find_operating_point(
             p["V_op"], T_req, v_batt_nominal, active_kv, active_ir_mohm, active_i0_a, eta_esc,
-            p["rho"], ct_coeffs, cp_coeffs, D_m,
+            p["rho"], ct_coeffs, cp_coeffs, D_m, i_esc_max=esc_max_current,
         )
         stages[sid] = {"name": p["name"], "op": op, "V": p["V_op"], "T_req": T_req, "rho": p["rho"]}
 
-        checks = _segment_checks(p, op, T_req, active_max_amp, active_max_power, prop_is_generic,
+        checks = _segment_checks(p, op, T_req, active_max_amp, active_max_power, esc_max_current, prop_is_generic,
                                  is_last=(idx == len(physics) - 1))
         stages[sid]["checks"] = checks
         render_checks(segment_check_slots.get(sid), checks, title="Checks")

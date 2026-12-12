@@ -117,7 +117,12 @@ def render(df_motors, df_props):
                 "No-Load Current I0 (A)", min_value=0.0, step=0.1, format="%.2f", key="c_motor_i0", help=TIPS["i0"]
             )
 
-        eta_esc = st.number_input(
+        esc_col1, esc_col2 = st.columns(2)
+        esc_max_current = esc_col1.number_input(
+            "ESC Max Continuous Current (A)", min_value=1.0, step=5.0, key="esc_max_current",
+            help=TIPS["esc_max_current"],
+        )
+        eta_esc = esc_col2.number_input(
             "ESC Efficiency", min_value=0.70, max_value=1.0, step=0.01, key="eta_esc", help=TIPS["eta_esc"]
         )
 
@@ -245,6 +250,7 @@ def render(df_motors, df_props):
         active_ir_mohm=motor["resistance_mohm"],
         active_i0_a=motor["no_load_current_a"],
         eta_esc=eta_esc,
+        esc_max_current=esc_max_current,
         v_batt_nominal=v_batt_nominal,
         rpm_empty=rpm_empty,
         active_prop_dia_inch=active_prop_dia_inch,

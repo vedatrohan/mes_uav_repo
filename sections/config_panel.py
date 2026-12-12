@@ -111,7 +111,8 @@ def render():
         st.button("Save current in session", on_click=_save_to_library, use_container_width=True)
         library = st.session_state.get(_LIBRARY, {})
         if library:
-            st.selectbox("Saved in this session", list(library), key="cfg_library_choice")
+            st.selectbox("Saved in this session", list(library), key="cfg_library_choice",
+                         help="Loading replaces every input on the page with the saved values.")
             c1, c2 = st.columns(2)
             c1.button("Load", on_click=_load_from_library, use_container_width=True, key="cfg_library_load")
             c2.button("Delete", on_click=_delete_from_library, use_container_width=True, key="cfg_library_delete")
@@ -120,5 +121,6 @@ def render():
         if presets:
             st.markdown("---")
             st.caption("Team presets: files in the repository's configs/ folder.")
-            st.selectbox("Preset", list(presets), key="cfg_preset_choice")
+            st.selectbox("Preset", list(presets), key="cfg_preset_choice",
+                         help="Loading a preset replaces every input on the page with the values in that file.")
             st.button("Load preset", on_click=_load_preset, use_container_width=True)

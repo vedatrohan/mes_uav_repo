@@ -19,11 +19,23 @@ FALLBACK_PAYLOAD_KG = 0.5
 FALLBACK_X_CG_MM = 250.0
 
 
+def _date_note(label, date_cells):
+    shown = "; ".join(date_cells[:6]) + (f"; and {len(date_cells) - 6} more" if len(date_cells) > 6 else "")
+    return (
+        "error",
+        f"{label} sheet: {len(date_cells)} number {'cell was' if len(date_cells) == 1 else 'cells were'} "
+        "turned into dates by the spreadsheet and ignored "
+        f"({shown}). Format those cells as numbers and retype them.",
+    )
+
+
 def _load_database(loader, gid, label, data_notes):
     try:
-        df, missing = loader(database_sheet_id, gid)
+        df, missing, date_cells = loader(database_sheet_id, gid)
         if missing:
             data_notes.append(("warning", f"{label} sheet has no column for: {', '.join(missing)}."))
+        if date_cells:
+            data_notes.append(_date_note(label, date_cells))
         return df, None
     except Exception as e:
         return pd.DataFrame(), str(e)
@@ -50,9 +62,11 @@ def render():
         "from the nose (before and after the drop). CG and static margin results are not meaningful."
     )
     try:
-        df_mass, missing = load_mass_table(design_sheet_id, design_sheet_gid)
+        df_mass, missing, date_cells = load_mass_table(design_sheet_id, design_sheet_gid)
         if missing:
             data_notes.append(("warning", f"Mass sheet has no column for: {', '.join(missing)}."))
+        if date_cells:
+            data_notes.append(_date_note("Mass", date_cells))
         summary = summarize_mass_table(df_mass)
         data_notes.extend(summary["issues"])
 

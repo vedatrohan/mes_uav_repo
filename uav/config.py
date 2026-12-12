@@ -35,7 +35,7 @@ INPUT_LIMITS = {
     "target_flight_time": (1.0, None), "time_fos": (1.0, 3.0), "eta_motor_esc": (0.70, 0.95),
     "ar": (4.0, 12.0), "batt_s": (1, 14), "batt_cap": (100, 50000), "c_motor_kv": (10.0, None),
     "c_motor_weight": (1.0, None), "c_motor_max_amp": (1.0, None), "c_motor_max_power": (1.0, None),
-    "c_motor_ir": (1.0, None), "c_motor_i0": (0.0, None), "eta_esc": (0.70, 1.0),
+    "c_motor_ir": (1.0, None), "c_motor_i0": (0.0, None), "eta_esc": (0.70, 1.0), "esc_max_current": (1.0, None),
     "c_prop_dia": (1.0, None), "c_prop_pitch": (1.0, None), "reserve_soc": (0.0, 40.0),
     "avionics_power": (0.0, None), "taper_ratio": (0.2, 1.0), "re_tip_threshold": (50000, 300000),
     "l_h": (0.40, 1.20), "v_h": (0.40, 0.85), "ar_h": (2.0, 8.0), "taper_h": (0.30, 1.00),

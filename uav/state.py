@@ -42,6 +42,7 @@ INPUT_DEFAULTS = {
     "c_motor_ir": 50.0,
     "c_motor_i0": 1.0,
     "eta_esc": 0.95,
+    "esc_max_current": 80.0,
     "prop_type": "Database",
     "c_prop_dia": 10.0,
     "c_prop_pitch": 4.5,

@@ -5,6 +5,8 @@ Turkish letters folded, punctuation and spaces removed) and compared with a list
 accepted names, so 'İç Direnç (m Ohm)' and 'İç Direnç (mOhm)' both match. The header
 row itself is the first row that contains all required columns.
 """
+import re
+
 import pandas as pd
 import streamlit as st
 
@@ -55,6 +57,10 @@ PROP_REQUIRED = ("diameter_in", "pitch_in", "ct_d", "cp_d")
 PROP_NUMERIC = ("diameter_in", "pitch_in", "blades", *(f"ct_{c}" for c in "abcd"), *(f"cp_{c}" for c in "abcd"))
 
 
+# A number typed as "4.5" in a Turkish-locale sheet becomes the date 4 May; exported it reads "04.05.2026".
+_DATE_LIKE = re.compile(r"^\s*\d{1,2}[./-]\d{1,2}[./-]\d{2,4}(\s.*)?$|^\s*\d{4}-\d{2}-\d{2}")
+
+
 def _sheet_url(sheet_id, gid):
     return f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv&gid={gid}"
 
@@ -94,7 +100,11 @@ def _map_columns(header_cells, spec):
 
 
 def _read_table(sheet_id, gid, spec, required, numeric, list_field=None):
-    """Reads a sheet as text, finds its header row, and returns (DataFrame with canonical column names, missing optional fields)."""
+    """Reads a sheet as text, finds its header row, and returns
+    (DataFrame with canonical column names, missing optional fields, date-like cells in numeric columns).
+
+    Date-like cells are left empty instead of being misread as numbers.
+    """
     raw = pd.read_csv(_sheet_url(sheet_id, gid), header=None, dtype=str)
     header_idx = _find_header_row(raw, spec, required)
     header_cells = list(raw.iloc[header_idx])
@@ -102,8 +112,13 @@ def _read_table(sheet_id, gid, spec, required, numeric, list_field=None):
     body = raw.iloc[header_idx + 1 :].reset_index(drop=True)
 
     df = pd.DataFrame({field: body.iloc[:, pos] for field, pos in mapping.items() if field != list_field})
+    date_cells = []
     for field in numeric:
         if field in df.columns:
+            dates = df[field].astype(str).str.match(_DATE_LIKE) & df[field].notna()
+            for idx in df.index[dates]:
+                date_cells.append(f"{header_cells[mapping[field]]} row {header_idx + idx + 2}: {df.at[idx, field]}")
+            df.loc[dates, field] = None
             df[field] = df[field].apply(parse_locale_float)
 
     if list_field and list_field in mapping:
@@ -118,26 +133,26 @@ def _read_table(sheet_id, gid, spec, required, numeric, list_field=None):
         ]
 
     missing = [f for f in spec if f not in mapping]
-    return df, missing
+    return df, missing, date_cells
 
 
 @st.cache_data(ttl=300)
 def load_motor_table(sheet_id, gid):
-    df, missing = _read_table(sheet_id, gid, MOTOR_COLUMNS, MOTOR_REQUIRED, MOTOR_NUMERIC, list_field="props")
+    df, missing, date_cells = _read_table(sheet_id, gid, MOTOR_COLUMNS, MOTOR_REQUIRED, MOTOR_NUMERIC, list_field="props")
     df = df[df["model"].notna() & df["kv"].notna()].reset_index(drop=True)
-    return df, missing
+    return df, missing, date_cells
 
 
 @st.cache_data(ttl=300)
 def load_prop_table(sheet_id, gid):
-    df, missing = _read_table(sheet_id, gid, PROP_COLUMNS, PROP_REQUIRED, PROP_NUMERIC)
+    df, missing, date_cells = _read_table(sheet_id, gid, PROP_COLUMNS, PROP_REQUIRED, PROP_NUMERIC)
     df = df[df["diameter_in"].notna() & df["pitch_in"].notna()].reset_index(drop=True)
-    return df, missing
+    return df, missing, date_cells
 
 
 @st.cache_data(ttl=60)
 def load_mass_table(sheet_id, gid):
-    df, missing = _read_table(sheet_id, gid, MASS_COLUMNS, MASS_REQUIRED, MASS_NUMERIC)
+    df, missing, date_cells = _read_table(sheet_id, gid, MASS_COLUMNS, MASS_REQUIRED, MASS_NUMERIC)
     df = df[df["item"].notna() & df["item"].astype(str).str.strip().ne("")]
     df = df[~df["item"].astype(str).str.strip().str.lower().isin(["toplam", "total"])]
-    return df.reset_index(drop=True), missing
+    return df.reset_index(drop=True), missing, date_cells

@@ -102,6 +102,8 @@ TIPS = {
     "max_power": _c("the motor power limit used in the segment checks"),
     "ir_mohm": _c("the motor's resistive losses, and so current, power, efficiency and throttle in every segment, and battery use"),
     "i0": _c("the motor's no-load losses, and so current, power and efficiency in every segment, and battery use"),
+    "esc_max_current": _c("the most current the motor can draw, and so the thrust available in every segment, the "
+                          "thrust checks and the ESC checks"),
     "eta_esc": _c("the battery-side power and current in every segment, and battery use"),
     "sim_current": "Preview only. Changing it changes no results outside this panel.",
     "prop_type": "Switches between propeller curves from the database and curves you enter.",
