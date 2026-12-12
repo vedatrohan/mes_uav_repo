@@ -41,7 +41,8 @@ INPUT_LIMITS = {
     "l_h": (0.40, 1.20), "v_h": (0.40, 0.85), "ar_h": (2.0, 8.0), "taper_h": (0.30, 1.00),
     "l_v": (0.40, 1.20), "v_v": (0.020, 0.060), "ar_v": (0.8, 4.0), "taper_v": (0.30, 1.00),
     "tail_eff": (0.20, 0.70), "fuse_len": (0.1, None), "fuse_dia": (0.01, None),
-    "cf_fuse": (0.0001, None), "cd_min_wing": (0.001, None), "cd_min_tail": (0.001, None),
+    "boom_len": (0.0, None), "boom_dia": (0.001, None), "wing_q": (1.0, 1.6), "tail_q": (1.0, 1.3),
+    "misc_drag_pct": (0.0, 60.0), "cd_min_wing": (0.001, None), "cd_min_tail": (0.001, None),
     **{f"gear_{i}": (0.0, None) for i in range(8)},
 }
 # Stage 2 propeller efficiencies fed back from Stage 4. Saved so a loaded design reproduces exactly.
@@ -49,7 +50,7 @@ FEEDBACK_KEYS = {"eta_cruise": 0.72, "eta_climb": 0.65, "eta_to": 0.50}
 MESSAGE_KEY = "config_message"
 
 # Inputs that older configuration files may contain but the tool no longer uses.
-REMOVED_INPUTS = {"bank_angle", "n_turn"}
+REMOVED_INPUTS = {"bank_angle", "n_turn", "cf_fuse"}
 
 CHOICE_OPTIONS = {"motor_type": ("Database", "Custom"), "prop_type": ("Database", "Custom")}
 SM_LIMITS = (-5.0, 35.0)

@@ -137,9 +137,16 @@ TIPS = {
     "sm_range": "Pass/fail limits only. Changing them changes no results.",
     "tail_eff": _c("the neutral point and the static margin before and after the drop"),
     # Drag buildup
-    "fuse_len": _c("the fuselage wetted area, fineness ratio, form factor and fuselage CD0, and the total buildup CD0"),
+    "fuse_len": _c("the fuselage wetted area, Reynolds number, skin friction, fineness ratio, form factor and "
+                   "fuselage CD0, and the total buildup CD0"),
     "fuse_dia": _c("the fuselage wetted area, fineness ratio, form factor and fuselage CD0, and the total buildup CD0"),
-    "cf_fuse": _c("the fuselage CD0 and the total buildup CD0"),
+    "boom_len": _c("the tail boom's wetted area and Reynolds number, its CD0 and the total buildup CD0 (0 = no boom)"),
+    "boom_dia": _c("the tail boom's wetted area and form factor, its CD0 and the total buildup CD0"),
+    "wing_q": _c("the wing's CD0 and the total buildup CD0. Typical: 1.0 for a high or mid wing with a fillet, "
+                 "1.1 to 1.4 for a low wing"),
+    "tail_q": _c("the tails' CD0 and the total buildup CD0. Typical: 1.03 to 1.08 for a conventional tail"),
+    "misc_drag_pct": _c("the allowance for antennas, pitot, camera, screws, gaps and leakage, and the total buildup "
+                        "CD0. Typical for small UAVs: 10 to 25%"),
     "cd_wing_airfoil": _c("the wing profile CD0 and the total buildup CD0"),
     "cd_tail_airfoil": _c("the tail profile CD0 and the total buildup CD0"),
     "gear_area": _c("the landing gear CD and the total buildup CD0"),

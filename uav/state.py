@@ -77,7 +77,11 @@ INPUT_DEFAULTS = {
     # Drag buildup
     "fuse_len": 0.90,
     "fuse_dia": 0.12,
-    "cf_fuse": 0.005,
+    "boom_len": 0.0,
+    "boom_dia": 0.012,
+    "wing_q": 1.0,
+    "tail_q": 1.05,
+    "misc_drag_pct": 10.0,
     "cd_min_wing": 0.010,
     "cd_min_tail": 0.009,
     **{f"gear_{i}": 0.0 for i in range(8)},
