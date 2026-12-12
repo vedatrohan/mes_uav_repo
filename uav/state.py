@@ -8,7 +8,7 @@ def init_session_state(live_mtow_kg, live_payload_kg):
     default_config = {
         "target_mtow": float(live_mtow_kg),
         "payload_mass_kg": float(live_payload_kg),
-        "v_to": 11.0,
+        "k_to": 1.1,
         "s_g": 20.0,
         "runway_friction": 0.08,
         "v_cruise": 16.0,
@@ -43,13 +43,18 @@ def init_session_state(live_mtow_kg, live_payload_kg):
             st.session_state[key] = val
 
 
+def get_takeoff_speed():
+    """Liftoff speed = takeoff factor x stall speed."""
+    return float(st.session_state.get("k_to", 1.1)) * float(st.session_state.get("v_stall", 10.0))
+
+
 def get_velocity_dict():
     """Returns the pool of named speeds (m/s) that segments can select."""
     v_dict = {
         "Zero": 0.0,
         "V_stall": float(st.session_state.get("v_stall", 10.0)),
-        "V_to": float(st.session_state.get("v_to", 11.0)),
-        "V_to_avg": round(float(st.session_state.get("v_to", 11.0)) / math.sqrt(2.0), 3),
+        "V_to": round(get_takeoff_speed(), 3),
+        "V_to_avg": round(get_takeoff_speed() / math.sqrt(2.0), 3),
         "V_climb": float(st.session_state.get("v_climb", 13.0)),
         "V_cruise": float(st.session_state.get("v_cruise", 16.0)),
         "V_vert_climb": float(st.session_state.get("climb_rate", 3.0)),

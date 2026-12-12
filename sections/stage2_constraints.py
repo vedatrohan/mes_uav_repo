@@ -13,6 +13,7 @@ def render(
     v_cruise,
     v_climb,
     v_to,
+    k_to,
     v_stall,
     climb_rate,
     cl_max_est,
@@ -102,16 +103,20 @@ def render(
         tw_t = q_cruise * (
             (cd0_active / ws_pa_range) + ws_pa_range * k_factor * ((n_turn / q_cruise) ** 2)
         )
+        # Liftoff speed rises with wing loading: V_to = k_to * V_stall(W/S).
+        v_to_curve = k_to * np.sqrt(2.0 * ws_pa_range / (rho * cl_max_est))
+        v_to_avg_curve = v_to_curve / math.sqrt(2)
+        q_to_avg_curve = 0.5 * rho * (v_to_avg_curve**2)
         tw_to_curve = (
-            ((v_to**2) / (2 * g * s_g))
-            + (q_to_avg * cd_to / ws_pa_range)
-            + runway_friction * np.maximum(0.0, 1.0 - (q_to_avg * cl_to / ws_pa_range))
+            ((v_to_curve**2) / (2 * g * s_g))
+            + (q_to_avg_curve * cd_to / ws_pa_range)
+            + runway_friction * np.maximum(0.0, 1.0 - (q_to_avg_curve * cl_to / ws_pa_range))
         )
 
         pw_c = (tw_c * g * v_cruise) / (eta_cruise * eta_motor_esc)
         pw_cl = (tw_cl * g * v_climb) / (eta_climb * eta_motor_esc)
         pw_t = (tw_t * g * v_cruise) / (eta_cruise * eta_motor_esc)
-        pw_to_curve = (tw_to_curve * g * v_to_avg) / (eta_to * eta_motor_esc)
+        pw_to_curve = (tw_to_curve * g * v_to_avg_curve) / (eta_to * eta_motor_esc)
 
         fig_pw, ax = plt.subplots(figsize=(7, 4.5), dpi=100)
         ax.plot(ws_kgm2_range, pw_c, label="Cruise", color="crimson")

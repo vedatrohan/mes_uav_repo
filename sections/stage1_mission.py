@@ -15,7 +15,7 @@ from uav.segments import (
     remove_mission_segment,
     sync_all_segments_from_global,
 )
-from uav.state import get_effective_target_time, get_velocity_dict
+from uav.state import get_effective_target_time, get_takeoff_speed, get_velocity_dict
 from uav.tooltips import TIPS
 
 
@@ -46,10 +46,12 @@ def render_velocities():
             on_change=sync_all_segments_from_global, help=TIPS["v_stall"],
         )
     with vcol2:
-        v_to = st.number_input(
-            "V_to (Takeoff, m/s)", min_value=1.0, step=0.5, key="v_to",
-            on_change=sync_all_segments_from_global, help=TIPS["v_to"],
+        k_to = st.number_input(
+            "Takeoff Factor V_to / V_stall", min_value=1.0, max_value=1.5, step=0.05, format="%.2f",
+            key="k_to", on_change=sync_all_segments_from_global, help=TIPS["k_to"],
         )
+        v_to = get_takeoff_speed()
+        st.caption(f"V_to = {k_to:.2f} x {v_stall:.1f} = **{v_to:.2f} m/s**")
     with vcol3:
         v_climb = st.number_input(
             "V_climb (m/s)", min_value=1.0, step=0.5, key="v_climb",
@@ -121,6 +123,7 @@ def render_velocities():
     return dict(
         v_stall=v_stall,
         v_to=v_to,
+        k_to=k_to,
         v_climb=v_climb,
         v_cruise=v_cruise,
         climb_rate=climb_rate,

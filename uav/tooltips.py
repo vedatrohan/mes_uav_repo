@@ -18,8 +18,9 @@ TIPS = {
         "(Stage 4 computes motor and ESC losses itself and does not use this value)"
     ),
     # 1.1 Speeds
-    "v_stall": _c(_GEOMETRY_CHAIN + ", plus the V_stall speed used by segments"),
-    "v_to": _c("the takeoff constraint in Stage 2, V_to_avg, and the takeoff segment's thrust, power and energy"),
+    "v_stall": _c(_GEOMETRY_CHAIN + ", plus V_to (= takeoff factor x V_stall) and the V_stall speed used by segments"),
+    "k_to": _c("V_to and V_to_avg, the takeoff constraint in Stage 2, the liftoff stall check, and the takeoff "
+               "segment's thrust, power and energy"),
     "v_climb": _c(
         "the climb constraint and climb angle, and the distance, thrust, power and energy of segments flying at V_climb"
     ),
