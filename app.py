@@ -19,6 +19,7 @@ for _module in [m for m in sys.modules if m in ("sections", "uav") or m.startswi
 
 from sections import (  # noqa: E402
     assumptions_banner,
+    config_panel,
     header,
     sidebar_mass,
     stage1_mission,
@@ -51,6 +52,7 @@ ctx = {}
 run_stage(sidebar_mass.render, ctx)
 init_session_state(ctx["live_mtow_kg"], ctx["live_payload_kg"])
 init_mission_segments()
+run_stage(config_panel.render, ctx)
 run_stage(header.render, ctx)
 
 # Filled at the end with every assumption the sections report
@@ -83,3 +85,7 @@ run_stage(stage8_stability.render, ctx)
 run_stage(stage9_drag.render, ctx)
 
 assumptions_banner.render(banner_slot, ctx["assumptions"], ctx["stage3_assumptions"], ctx["data_notes"])
+
+# The page finished without an automatic rerun: clear the configuration message once it has been shown.
+if st.session_state.get("config_message") == st.session_state.get("config_message_shown"):
+    st.session_state.pop("config_message", None)

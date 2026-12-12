@@ -40,8 +40,8 @@ def render(mac, l_h, s_h, s_req, x_ac_wing, x_cg_mm, x_cg_after_drop_mm, cg_from
         "Tail Effectiveness Factor η_eff = (q_t/q) * (a_t/a_w) * (1 - dε/dα)",
         0.20,
         0.70,
-        0.45,
         step=0.01,
+        key="tail_eff",
         help="Represents dynamic pressure ratio, lift curve slope ratio, and downwash factor. " + TIPS["tail_eff"],
     )
 

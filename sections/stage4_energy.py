@@ -18,8 +18,8 @@ def render(stages, total_energy_wh, batt_cap, v_batt_nominal, rpm_empty, eta_mot
             "Reserve / Min Allowed SOC (%)",
             min_value=0.0,
             max_value=40.0,
-            value=20.0,
             step=5.0,
+            key="reserve_soc",
             help="Recommended minimum 20% landing reserve for LiPo longevity. " + TIPS["reserve_soc"],
         )
 
@@ -27,8 +27,8 @@ def render(stages, total_energy_wh, batt_cap, v_batt_nominal, rpm_empty, eta_mot
         avionics_power_w = st.number_input(
             "Avionics / Payload Base Power (W)",
             min_value=0.0,
-            value=15.0,
             step=5.0,
+            key="avionics_power",
             help="Telemetry, flight controller, receiver, and onboard computer baseline load. " + TIPS["avionics_power"],
         )
 

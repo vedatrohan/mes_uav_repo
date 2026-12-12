@@ -16,22 +16,24 @@ def render(s_req, s_h, s_v, mac_h, re_cruise, rho, v_cruise, mu_air):
 
     with dg1:
         st.subheader("Geometry & Friction Inputs")
-        fuse_len = st.number_input("Fuselage Length (m)", min_value=0.1, value=0.90, step=0.05, help=TIPS["fuse_len"])
+        fuse_len = st.number_input("Fuselage Length (m)", min_value=0.1, step=0.05, key="fuse_len", help=TIPS["fuse_len"])
         fuse_dia = st.number_input(
-            "Fuselage Equivalent Diameter (m)", min_value=0.01, value=0.12, step=0.01, help=TIPS["fuse_dia"]
+            "Fuselage Equivalent Diameter (m)", min_value=0.01, step=0.01, key="fuse_dia", help=TIPS["fuse_dia"]
         )
-        cf_fuse = st.number_input("Skin Friction Cf", min_value=0.0001, value=0.005, format="%.4f", help=TIPS["cf_fuse"])
+        cf_fuse = st.number_input("Skin Friction Cf", min_value=0.0001, format="%.4f", key="cf_fuse", help=TIPS["cf_fuse"])
 
         st.markdown("**Lifting Surfaces (airfoil minimum drag)**")
         re_tail = (rho * v_cruise * mac_h) / mu_air if mu_air > 0 else 0.0
         cd_min_wing = st.number_input(
-            f"Wing airfoil cd_min (from its polar at Re ≈ {re_cruise:,.0f})",
-            min_value=0.001, value=0.010, step=0.0005, format="%.4f", help=TIPS["cd_wing_airfoil"],
+            "Wing airfoil cd_min", min_value=0.001, step=0.0005, format="%.4f",
+            key="cd_min_wing", help=TIPS["cd_wing_airfoil"],
         )
+        st.caption(f"Read from the wing airfoil's polar at Re ≈ {re_cruise:,.0f}.")
         cd_min_tail = st.number_input(
-            f"Tail airfoil cd_min (from its polar at Re ≈ {re_tail:,.0f})",
-            min_value=0.001, value=0.009, step=0.0005, format="%.4f", help=TIPS["cd_tail_airfoil"],
+            "Tail airfoil cd_min", min_value=0.001, step=0.0005, format="%.4f",
+            key="cd_min_tail", help=TIPS["cd_tail_airfoil"],
         )
+        st.caption(f"Read from the tail airfoil's polar at Re ≈ {re_tail:,.0f}.")
         # Section cd is per unit planform area, so each surface counts with its planform area over S_ref.
         cd0_wing = cd_min_wing
         cd0_tail = cd_min_tail * (s_h + s_v) / s_req if s_req > 0 else 0.0
@@ -52,10 +54,10 @@ def render(s_req, s_h, s_v, mac_h, re_cruise, rho, v_cruise, mu_air):
 
         with st.expander("Configure Landing Gear Components", expanded=False):
             total_gear_dq = 0.0
-            for name, dq_val in gear_components.items():
+            for i, (name, dq_val) in enumerate(gear_components.items()):
                 area = st.number_input(
-                    f"{name} (D/q/A = {dq_val})", min_value=0.0, value=0.0, step=0.001, format="%.4f",
-                    help=TIPS["gear_area"],
+                    f"{name} (D/q/A = {dq_val})", min_value=0.0, step=0.001, format="%.4f",
+                    key=f"gear_{i}", help=TIPS["gear_area"],
                 )
                 total_gear_dq += area * dq_val
 

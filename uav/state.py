@@ -4,43 +4,107 @@ import math
 import streamlit as st
 
 
-def init_session_state(live_mtow_kg, live_payload_kg):
-    default_config = {
-        "target_mtow": float(live_mtow_kg),
-        "payload_mass_kg": float(live_payload_kg),
-        "k_to": 1.1,
-        "s_g": 20.0,
-        "runway_friction": 0.08,
-        "v_cruise": 16.0,
-        "v_climb": 13.0,
-        "climb_rate": 3.0,
-        "v_descent": -3.0,
-        "bank_angle": 45.0,
-        "n_turn": 1.41,
-        "v_stall": 10.0,
-        "cl_max_est": 1.4,
-        "rho": 1.225,
-        "mu_air": 1.789e-5,
-        "g": 9.80665,
-        "cd0_active": 0.035,
-        "cd_to": 0.050,
-        "cl_to": 0.60,
-        "x_le_wing": 350.0,
-        "eta_cruise": 0.72,
-        "eta_climb": 0.65,
-        "eta_to": 0.50,
-        "eta_motor_esc": 0.82,
-        "eta_esc": 0.95,
-        "sm_range": (8.0, 15.0),
-        "target_flight_time": 8.0,
-        "time_fos": 1.2,
-        "custom_speeds": {},
-        "next_seg_id": 6,
-    }
+# Default value of every saved input, keyed by its widget key. Configurations store these keys.
+INPUT_DEFAULTS = {
+    # Stage 1
+    "target_mtow": 3.0,
+    "payload_mass_kg": 0.5,
+    "v_stall": 10.0,
+    "k_to": 1.1,
+    "v_climb": 13.0,
+    "v_cruise": 16.0,
+    "climb_rate": 3.0,
+    "v_descent": -3.0,
+    "s_g": 20.0,
+    "runway_friction": 0.08,
+    "bank_angle": 45.0,
+    "n_turn": 1.41,
+    "cl_max_est": 1.4,
+    "rho": 1.225,
+    "mu_air": 1.789e-5,
+    "g": 9.80665,
+    "cd0_active": 0.035,
+    "cd_to": 0.050,
+    "cl_to": 0.60,
+    "target_flight_time": 8.0,
+    "time_fos": 1.2,
+    "eta_motor_esc": 0.82,
+    # Stage 2
+    "ar": 7.0,
+    "max_ws_plot": 16.0,
+    "max_pw_plot": 350.0,
+    # Stage 3
+    "batt_s": 4,
+    "batt_cap": 5000,
+    "motor_type": "Database",
+    "c_motor_kv": 1000.0,
+    "c_motor_weight": 100.0,
+    "c_motor_max_amp": 30.0,
+    "c_motor_max_power": 400.0,
+    "c_motor_ir": 50.0,
+    "c_motor_i0": 1.0,
+    "eta_esc": 0.95,
+    "prop_type": "Database",
+    "c_prop_dia": 10.0,
+    "c_prop_pitch": 4.5,
+    "ct_a": 0.0,
+    "ct_b": 0.0,
+    "ct_c": -0.05,
+    "ct_d": 0.10,
+    "cp_a": 0.0,
+    "cp_b": 0.0,
+    "cp_c": -0.02,
+    "cp_d": 0.05,
+    # Energy
+    "reserve_soc": 20.0,
+    "avionics_power": 15.0,
+    # Stage 5
+    "apply_taper": False,
+    "taper_ratio": 0.65,
+    "x_le_wing": 350.0,
+    "re_tip_threshold": 100000,
+    # Stage 7
+    "l_h": 0.65,
+    "v_h": 0.60,
+    "ar_h": 4.5,
+    "taper_h": 1.0,
+    "l_v": 0.65,
+    "v_v": 0.040,
+    "ar_v": 1.8,
+    "taper_v": 1.0,
+    # Stability
+    "sm_range": (8.0, 15.0),
+    "tail_eff": 0.45,
+    # Drag buildup
+    "fuse_len": 0.90,
+    "fuse_dia": 0.12,
+    "cf_fuse": 0.005,
+    "cd_min_wing": 0.010,
+    "cd_min_tail": 0.009,
+    **{f"gear_{i}": 0.0 for i in range(8)},
+}
 
-    for key, val in default_config.items():
+# Saved inputs whose options come from the databases; they have no fixed default.
+SELECTION_KEYS = ("motor_choice", "prop_choice")
+
+# Internal state that is not an input.
+_STATE_DEFAULTS = {
+    "eta_cruise": 0.72,
+    "eta_climb": 0.65,
+    "eta_to": 0.50,
+    "custom_speeds": {},
+    "next_seg_id": 6,
+}
+
+
+def init_session_state(live_mtow_kg, live_payload_kg):
+    defaults = {**INPUT_DEFAULTS, **_STATE_DEFAULTS}
+    defaults["target_mtow"] = float(live_mtow_kg)
+    defaults["payload_mass_kg"] = float(live_payload_kg)
+
+    for key, val in defaults.items():
         if key not in st.session_state:
-            st.session_state[key] = val
+            st.session_state[key] = dict(val) if isinstance(val, dict) else val
 
 
 def get_takeoff_speed():

@@ -17,16 +17,14 @@ def render(s_req, mac, wingspan_total):
             "Horizontal Moment Arm l_H (m)",
             0.40,
             1.20,
-            0.65,
             step=0.05,
+            key="l_h",
             help="Distance from Wing AC to Horizontal Tail AC (at tail MAC quarter-chord). " + TIPS["l_h"],
         )
-        v_h = st.slider("Volume Coefficient V_H", 0.40, 0.85, 0.60, step=0.05, help=TIPS["v_h"])
+        v_h = st.slider("Volume Coefficient V_H", 0.40, 0.85, step=0.05, key="v_h", help=TIPS["v_h"])
 
         s_h = (v_h * s_req * mac) / l_h
 
-        if "ar_h" not in st.session_state:
-            st.session_state.ar_h = 4.5
         if "b_h" not in st.session_state or abs(st.session_state.get("prev_s_h", 0.0) - s_h) > 1e-4:
             st.session_state.b_h = float(
                 np.clip(round(math.sqrt(st.session_state.ar_h * s_h), 3), 0.30, 2.00)
@@ -53,7 +51,7 @@ def render(s_req, mac, wingspan_total):
                 "Span b_H (m)", 0.30, 2.00, step=0.01, key="b_h", on_change=sync_ht_from_b, help=TIPS["b_h"]
             )
 
-        taper_h = st.slider("Taper Ratio λ_H (c_tip / c_root)", 0.30, 1.00, 1.00, step=0.05, help=TIPS["taper_h"])
+        taper_h = st.slider("Taper Ratio λ_H (c_tip / c_root)", 0.30, 1.00, step=0.05, key="taper_h", help=TIPS["taper_h"])
 
         c_root_h = (2.0 * s_h) / (b_h * (1.0 + taper_h))
         mac_h = (2.0 / 3.0) * c_root_h * ((1.0 + taper_h + taper_h**2) / (1.0 + taper_h))
@@ -70,8 +68,8 @@ def render(s_req, mac, wingspan_total):
             "Vertical Moment Arm l_V (m)",
             0.40,
             1.20,
-            0.65,
             step=0.05,
+            key="l_v",
             help="Distance from Wing AC to Vertical Tail AC. " + TIPS["l_v"],
         )
 
@@ -79,16 +77,14 @@ def render(s_req, mac, wingspan_total):
             "Volume Coefficient V_V",
             min_value=0.020,
             max_value=0.060,
-            value=0.040,
             step=0.005,
+            key="v_v",
             format="%.3f",
             help=TIPS["v_v"],
         )
 
         s_v = (v_v * s_req * wingspan_total) / l_v
 
-        if "ar_v" not in st.session_state:
-            st.session_state.ar_v = 1.8
         if "b_v" not in st.session_state or abs(st.session_state.get("prev_s_v", 0.0) - s_v) > 1e-4:
             st.session_state.b_v = float(
                 np.clip(round(math.sqrt(st.session_state.ar_v * s_v), 3), 0.15, 1.20)
@@ -115,7 +111,7 @@ def render(s_req, mac, wingspan_total):
                 "Height / Span b_V (m)", 0.15, 1.20, step=0.01, key="b_v", on_change=sync_vt_from_b, help=TIPS["b_v"]
             )
 
-        taper_v = st.slider("Taper Ratio λ_V (c_tip / c_root)", 0.30, 1.00, 1.00, step=0.05, help=TIPS["taper_v"])
+        taper_v = st.slider("Taper Ratio λ_V (c_tip / c_root)", 0.30, 1.00, step=0.05, key="taper_v", help=TIPS["taper_v"])
 
         c_root_v = (2.0 * s_v) / (b_v * (1.0 + taper_v))
         mac_v = (2.0 / 3.0) * c_root_v * ((1.0 + taper_v + taper_v**2) / (1.0 + taper_v))

@@ -3,6 +3,7 @@ import pandas as pd
 import streamlit as st
 
 from uav.parsing import parse_prop_string
+from uav.config import add_config_note
 from uav.propulsion import GENERIC_CP, GENERIC_CT
 from uav.tooltips import TIPS
 
@@ -38,11 +39,11 @@ def render(df_motors, df_props):
     col_bat1, col_bat2 = st.columns(2)
     with col_bat1:
         batt_s = st.number_input(
-            "Battery Voltage (Cells / S)", min_value=1, max_value=14, value=4, step=1, help=TIPS["batt_s"]
+            "Battery Voltage (Cells / S)", min_value=1, max_value=14, step=1, key="batt_s", help=TIPS["batt_s"]
         )
     with col_bat2:
         batt_cap = st.number_input(
-            "Battery Capacity (mAh)", min_value=100, max_value=50000, value=5000, step=100, help=TIPS["batt_cap"]
+            "Battery Capacity (mAh)", min_value=100, max_value=50000, step=100, key="batt_cap", help=TIPS["batt_cap"]
         )
 
     total_energy_wh = (batt_cap / 1000.0) * batt_s * 3.7
@@ -55,7 +56,7 @@ def render(df_motors, df_props):
 
     with col_el1:
         st.subheader("Motor Selection")
-        motor_type = st.radio("Motor Definition", ["Database", "Custom"], horizontal=True, help=TIPS["motor_type"])
+        motor_type = st.radio("Motor Definition", ["Database", "Custom"], horizontal=True, key="motor_type", help=TIPS["motor_type"])
 
         motor = dict(FALLBACK_MOTOR)
 
@@ -65,7 +66,15 @@ def render(df_motors, df_props):
                     df_motors["maker"].fillna("").astype(str) + " " + df_motors["model"].astype(str)
                     + " - " + df_motors["kv"].map(_fmt) + "KV"
                 )
-                motor_choice = st.selectbox("Select a Motor", display.unique(), help=TIPS["motor_choice"])
+                motor_options = list(display.unique())
+                saved = st.session_state.get("motor_choice")
+                if saved is not None and saved not in motor_options:
+                    add_config_note(f"Motor {saved} is not in the motor database; using {motor_options[0]}.")
+                    assumptions.append(f"**Saved motor {saved}** is not in the motor database. Using {motor_options[0]}.")
+                    del st.session_state["motor_choice"]
+                motor_choice = st.selectbox(
+                    "Select a Motor", motor_options, key="motor_choice", help=TIPS["motor_choice"]
+                )
                 motor_data = df_motors[display == motor_choice].iloc[0]
 
                 missing = []
@@ -93,19 +102,19 @@ def render(df_motors, df_props):
                 used = ", ".join(f"{_MOTOR_LABELS[f][0]} {_fmt(v)} {_MOTOR_LABELS[f][1]}".rstrip() for f, v in motor.items())
                 assumptions.append(f"**Motor database not loaded.** Using a generic motor: {used}.")
         else:
-            motor["kv"] = st.number_input("KV Rating", min_value=10.0, value=1000.0, step=50.0, help=TIPS["kv"])
-            st.number_input("Motor Weight (g)", min_value=1.0, value=100.0, step=5.0, help=TIPS["motor_weight"])
+            motor["kv"] = st.number_input("KV Rating", min_value=10.0, step=50.0, key="c_motor_kv", help=TIPS["kv"])
+            st.number_input("Motor Weight (g)", min_value=1.0, step=5.0, key="c_motor_weight", help=TIPS["motor_weight"])
             motor["max_current_a"] = st.number_input(
-                "Max Continuous Current (A)", min_value=1.0, value=30.0, step=1.0, help=TIPS["max_amp"]
+                "Max Continuous Current (A)", min_value=1.0, step=1.0, key="c_motor_max_amp", help=TIPS["max_amp"]
             )
             motor["max_power_w"] = st.number_input(
-                "Max Power (W)", min_value=1.0, value=400.0, step=10.0, help=TIPS["max_power"]
+                "Max Power (W)", min_value=1.0, step=10.0, key="c_motor_max_power", help=TIPS["max_power"]
             )
             motor["resistance_mohm"] = st.number_input(
-                "Internal Resistance (mOhm)", min_value=1.0, value=50.0, step=1.0, help=TIPS["ir_mohm"]
+                "Internal Resistance (mOhm)", min_value=1.0, step=1.0, key="c_motor_ir", help=TIPS["ir_mohm"]
             )
             motor["no_load_current_a"] = st.number_input(
-                "No-Load Current I0 (A)", min_value=0.0, value=1.0, step=0.1, format="%.2f", help=TIPS["i0"]
+                "No-Load Current I0 (A)", min_value=0.0, step=0.1, format="%.2f", key="c_motor_i0", help=TIPS["i0"]
             )
 
         eta_esc = st.number_input(
@@ -134,7 +143,7 @@ def render(df_motors, df_props):
 
     with col_el2:
         st.subheader("Propeller Selection")
-        prop_type = st.radio("Propeller Definition", ["Database", "Custom"], horizontal=True, help=TIPS["prop_type"])
+        prop_type = st.radio("Propeller Definition", ["Database", "Custom"], horizontal=True, key="prop_type", help=TIPS["prop_type"])
 
         active_prop_dia_inch = 10.0
         ct_coeffs = list(GENERIC_CT)
@@ -153,8 +162,16 @@ def render(df_motors, df_props):
                     prop_options = compatible_props
                 else:
                     prop_options = prop_display.unique()
+                prop_options = list(prop_options)
+                saved = st.session_state.get("prop_choice")
+                if saved is not None and saved not in prop_options:
+                    add_config_note(f"Propeller {saved} is not in the list for this motor; using {prop_options[0]}.")
+                    assumptions.append(f"**Saved propeller {saved}** is not in the list for this motor. Using {prop_options[0]}.")
+                    del st.session_state["prop_choice"]
 
-                prop_choice = st.selectbox("Select a Propeller", prop_options, help=TIPS["prop_choice"])
+                prop_choice = st.selectbox(
+                    "Select a Propeller", prop_options, key="prop_choice", help=TIPS["prop_choice"]
+                )
 
                 target_dia, target_pitch = parse_prop_string(prop_choice)
                 prop_data = None
@@ -199,25 +216,25 @@ def render(df_motors, df_props):
 
         else:
             active_prop_dia_inch = st.number_input(
-                "Diameter (inch)", min_value=1.0, value=10.0, step=0.5, help=TIPS["prop_dia"]
+                "Diameter (inch)", min_value=1.0, step=0.5, key="c_prop_dia", help=TIPS["prop_dia"]
             )
-            st.number_input("Pitch (inch)", min_value=1.0, value=4.5, step=0.5, help=TIPS["prop_pitch"])
+            st.number_input("Pitch (inch)", min_value=1.0, step=0.5, key="c_prop_pitch", help=TIPS["prop_pitch"])
 
             st.markdown("**Thrust Coefficient ($C_T$) Curve Fits**")
             st.caption("Format: $C_T = a J^3 + b J^2 + c J + d$")
             ct1, ct2, ct3, ct4 = st.columns(4)
-            ct_coeffs[0] = ct1.number_input("$C_T$ (a - cubic)", value=0.0000, format="%.4f", help=TIPS["prop_coef"])
-            ct_coeffs[1] = ct2.number_input("$C_T$ (b - square)", value=0.0000, format="%.4f", help=TIPS["prop_coef"])
-            ct_coeffs[2] = ct3.number_input("$C_T$ (c - linear)", value=-0.0500, format="%.4f", help=TIPS["prop_coef"])
-            ct_coeffs[3] = ct4.number_input("$C_T$ (d - const)", value=0.1000, format="%.4f", help=TIPS["prop_coef"])
+            ct_coeffs[0] = ct1.number_input("$C_T$ (a - cubic)", key="ct_a", format="%.4f", help=TIPS["prop_coef"])
+            ct_coeffs[1] = ct2.number_input("$C_T$ (b - square)", key="ct_b", format="%.4f", help=TIPS["prop_coef"])
+            ct_coeffs[2] = ct3.number_input("$C_T$ (c - linear)", key="ct_c", format="%.4f", help=TIPS["prop_coef"])
+            ct_coeffs[3] = ct4.number_input("$C_T$ (d - const)", key="ct_d", format="%.4f", help=TIPS["prop_coef"])
 
             st.markdown("**Power Coefficient ($C_P$) Curve Fits**")
             st.caption("Format: $C_P = a J^3 + b J^2 + c J + d$")
             cp1, cp2, cp3, cp4 = st.columns(4)
-            cp_coeffs[0] = cp1.number_input("$C_P$ (a - cubic)", value=0.0000, format="%.4f", help=TIPS["prop_coef"])
-            cp_coeffs[1] = cp2.number_input("$C_P$ (b - square)", value=0.0000, format="%.4f", help=TIPS["prop_coef"])
-            cp_coeffs[2] = cp3.number_input("$C_P$ (c - linear)", value=-0.0200, format="%.4f", help=TIPS["prop_coef"])
-            cp_coeffs[3] = cp4.number_input("$C_P$ (d - const)", value=0.0500, format="%.4f", help=TIPS["prop_coef"])
+            cp_coeffs[0] = cp1.number_input("$C_P$ (a - cubic)", key="cp_a", format="%.4f", help=TIPS["prop_coef"])
+            cp_coeffs[1] = cp2.number_input("$C_P$ (b - square)", key="cp_b", format="%.4f", help=TIPS["prop_coef"])
+            cp_coeffs[2] = cp3.number_input("$C_P$ (c - linear)", key="cp_c", format="%.4f", help=TIPS["prop_coef"])
+            cp_coeffs[3] = cp4.number_input("$C_P$ (d - const)", key="cp_d", format="%.4f", help=TIPS["prop_coef"])
 
     return dict(
         batt_cap=batt_cap,

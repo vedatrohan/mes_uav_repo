@@ -13,14 +13,14 @@ def render(ar, s_req, rho, v_cruise, mu_air):
     col_w1, col_w2 = st.columns(2)
 
     with col_w1:
-        apply_taper = st.checkbox("Apply Wing Taper?", value=False, help=TIPS["apply_taper"])
+        apply_taper = st.checkbox("Apply Wing Taper?", key="apply_taper", help=TIPS["apply_taper"])
         if not apply_taper:
             lambda_val = 1.0
             c_root = s_req / wingspan_total
             c_tip = c_root
             mac = c_root
         else:
-            lambda_val = st.slider("Taper Ratio lambda (c_tip / c_root)", 0.2, 1.0, 0.65, step=0.05, help=TIPS["taper"])
+            lambda_val = st.slider("Taper Ratio lambda (c_tip / c_root)", 0.2, 1.0, step=0.05, key="taper_ratio", help=TIPS["taper"])
             c_root = (2.0 / (1.0 + lambda_val)) * math.sqrt(s_req / ar)
             c_tip = lambda_val * c_root
             mac = (2.0 / 3.0) * c_root * ((1.0 + lambda_val + lambda_val**2) / (1.0 + lambda_val))
@@ -32,7 +32,7 @@ def render(ar, s_req, rho, v_cruise, mu_air):
 
         st.markdown("---")
         re_tip_threshold = st.slider(
-            "Tip Reynolds Warning Threshold", min_value=50000, max_value=300000, value=100000, step=10000, help=TIPS["re_tip_threshold"]
+            "Tip Reynolds Warning Threshold", min_value=50000, max_value=300000, step=10000, key="re_tip_threshold", help=TIPS["re_tip_threshold"]
         )
 
     with col_w2:
