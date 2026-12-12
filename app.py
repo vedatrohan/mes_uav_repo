@@ -7,10 +7,17 @@ parameters and returns the values that later sections need; ``run_stage`` feeds
 those values in from a shared ``ctx`` dictionary.
 """
 import inspect
+import sys
 
 import streamlit as st
 
-from sections import (
+# Streamlit re-reads this file on every run but keeps imported modules in memory, so after a
+# deployment the page could mix the new app.py with old section files. Dropping the project's
+# own modules here makes every run import the current code.
+for _module in [m for m in sys.modules if m in ("sections", "uav") or m.startswith(("sections.", "uav."))]:
+    del sys.modules[_module]
+
+from sections import (  # noqa: E402
     assumptions_banner,
     header,
     sidebar_mass,
@@ -25,7 +32,7 @@ from sections import (
     stage8_stability,
     stage9_drag,
 )
-from uav.state import init_mission_segments, init_session_state
+from uav.state import init_mission_segments, init_session_state  # noqa: E402
 
 
 def run_stage(render_fn, ctx):
