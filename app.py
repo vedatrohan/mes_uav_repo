@@ -11,6 +11,7 @@ import inspect
 import streamlit as st
 
 from sections import (
+    assumptions_banner,
     header,
     sidebar_mass,
     stage1_mission,
@@ -45,6 +46,9 @@ init_session_state(ctx["live_mtow_kg"], ctx["live_payload_kg"])
 init_mission_segments()
 run_stage(header.render, ctx)
 
+# Filled at the end with every assumption the sections report
+banner_slot = st.container()
+
 # 1. Mission profile & parameters
 run_stage(stage1_mission.render_velocities, ctx)
 run_stage(stage1_mission.render_aircraft_params, ctx)
@@ -70,3 +74,5 @@ run_stage(stage8_stability.render, ctx)
 
 # Drag buildup verification
 run_stage(stage9_drag.render, ctx)
+
+assumptions_banner.render(banner_slot, ctx["assumptions"], ctx["stage3_assumptions"], ctx["data_notes"])

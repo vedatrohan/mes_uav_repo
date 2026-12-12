@@ -4,14 +4,19 @@ import streamlit as st
 
 from uav.segments import (
     add_mission_segment,
+    is_vertical,
+    normalize_time_fractions,
+    on_seg_alt_change,
     on_seg_dist_change,
     on_seg_frac_change,
     on_seg_time_change,
     on_seg_vfwd_change,
+    on_seg_vvert_change,
     remove_mission_segment,
     sync_all_segments_from_global,
 )
 from uav.state import get_effective_target_time, get_velocity_dict
+from uav.tooltips import TIPS
 
 
 def update_from_bank():
@@ -27,12 +32,8 @@ def update_from_load():
 
 
 def render_velocities():
-    # -------------------------------------------------------------
-    # STAGE 1: MISSION PROFILE & GENERIC VELOCITY DEFINITIONS
-    # -------------------------------------------------------------
     st.header("1. Görev Profili ve Parametreler")
 
-    # --- 1.1 GENERIC VELOCITY DEFINITIONS ---
     st.subheader("1.1 Hız Tanımları")
     st.caption(
         "Çeşitli uçuş aşamalarında referans olarak kullanılacak hızlar burada tanımlanır ve sonraki aşamalarda seçilerek kullanılır."
@@ -41,64 +42,49 @@ def render_velocities():
     vcol1, vcol2, vcol3, vcol4, vcol5, vcol6 = st.columns(6)
     with vcol1:
         v_stall = st.number_input(
-            "V_stall (m/s)",
-            min_value=1.0,
-            step=0.5,
-            key="v_stall",
-            on_change=sync_all_segments_from_global,
+            "V_stall (m/s)", min_value=1.0, step=0.5, key="v_stall",
+            on_change=sync_all_segments_from_global, help=TIPS["v_stall"],
         )
     with vcol2:
         v_to = st.number_input(
-            "V_to (Takeoff, m/s)",
-            min_value=1.0,
-            step=0.5,
-            key="v_to",
-            on_change=sync_all_segments_from_global,
+            "V_to (Takeoff, m/s)", min_value=1.0, step=0.5, key="v_to",
+            on_change=sync_all_segments_from_global, help=TIPS["v_to"],
         )
     with vcol3:
         v_climb = st.number_input(
-            "V_climb (m/s)",
-            min_value=1.0,
-            step=0.5,
-            key="v_climb",
-            on_change=sync_all_segments_from_global,
+            "V_climb (m/s)", min_value=1.0, step=0.5, key="v_climb",
+            on_change=sync_all_segments_from_global, help=TIPS["v_climb"],
         )
     with vcol4:
         v_cruise = st.number_input(
-            "V_cruise (m/s)",
-            min_value=1.0,
-            step=0.5,
-            key="v_cruise",
-            on_change=sync_all_segments_from_global,
+            "V_cruise (m/s)", min_value=1.0, step=0.5, key="v_cruise",
+            on_change=sync_all_segments_from_global, help=TIPS["v_cruise"],
         )
     with vcol5:
         climb_rate = st.number_input(
-            "V_vert_climb (m/s)",
-            min_value=0.0,
-            step=0.5,
-            key="climb_rate",
-            on_change=sync_all_segments_from_global,
+            "V_vert_climb (m/s)", min_value=0.0, step=0.5, key="climb_rate",
+            on_change=sync_all_segments_from_global, help=TIPS["climb_rate"],
         )
     with vcol6:
         v_descent = st.number_input(
-            "V_descent (m/s)",
-            min_value=-15.0,
-            max_value=0.0,
-            step=0.5,
-            key="v_descent",
-            on_change=sync_all_segments_from_global,
+            "V_descent (m/s)", min_value=-15.0, max_value=0.0, step=0.5, key="v_descent",
+            on_change=sync_all_segments_from_global, help=TIPS["v_descent"],
         )
 
-    with st.expander("➕ Manage Custom Generic Velocities", expanded=False):
+    with st.expander("Manage Custom Generic Velocities", expanded=False):
         c_spd1, c_spd2, c_spd3 = st.columns([2, 2, 1])
         with c_spd1:
-            new_spd_name = st.text_input("New Velocity Name (e.g., V_loiter, V_dash)", value="")
+            new_spd_name = st.text_input(
+                "New Velocity Name (e.g., V_loiter, V_dash)", value="", help=TIPS["custom_speed_name"]
+            )
         with c_spd2:
-            new_spd_val = st.number_input("Velocity Value (m/s)", value=14.0, step=0.5)
+            new_spd_val = st.number_input(
+                "Velocity Value (m/s)", value=14.0, step=0.5, help=TIPS["custom_speed_value"]
+            )
         with c_spd3:
             st.write("")
             st.write("")
-            if st.button("➕ Add / Update Speed"):
+            if st.button("Add / Update Speed"):
                 clean_name = new_spd_name.strip()
                 if clean_name:
                     st.session_state.custom_speeds[clean_name] = float(new_spd_val)
@@ -115,11 +101,12 @@ def render_velocities():
                     value=float(st.session_state.custom_speeds[k_spd]),
                     step=0.5,
                     key=f"cust_spd_edit_{k_spd}",
+                    help=TIPS["custom_speed_edit"],
                 )
                 if updated_v != st.session_state.custom_speeds[k_spd]:
                     st.session_state.custom_speeds[k_spd] = float(updated_v)
                     sync_all_segments_from_global()
-                if cs3.button("🗑️ Remove", key=f"del_spd_{k_spd}"):
+                if cs3.button("Remove", key=f"del_spd_{k_spd}"):
                     del st.session_state.custom_speeds[k_spd]
                     sync_all_segments_from_global()
                     st.rerun()
@@ -130,6 +117,7 @@ def render_velocities():
     st.caption(f"Available Speeds Pool: {velocity_summary_str}")
 
     st.markdown("---")
+
     return dict(
         v_stall=v_stall,
         v_to=v_to,
@@ -143,23 +131,24 @@ def render_velocities():
 
 
 def render_aircraft_params(climb_rate, v_climb):
-    # --- 1.2 AIRCRAFT, SURFACE, MANEUVER & ATMOSPHERE PARAMETERS ---
     st.subheader("1.2 Aircraft, Surface, Maneuver & Aero Limits")
     col_p1, col_p2, col_p3 = st.columns(3)
 
     with col_p1:
         st.markdown("**Weights & Surface**")
-        target_mtow = st.number_input("Target MTOW (kg)", min_value=0.1, step=0.1, key="target_mtow")
-        payload_mass_kg = st.number_input(
-            "Payload / Drop Mass (kg)", min_value=0.0, max_value=target_mtow, step=0.05, key="payload_mass_kg"
+        target_mtow = st.number_input(
+            "Target MTOW (kg)", min_value=0.1, step=0.1, key="target_mtow", help=TIPS["target_mtow"]
         )
-        s_g = st.number_input("Ground Run Limit S_g (m)", min_value=1.0, step=1.0, key="s_g")
+        payload_mass_kg = st.number_input(
+            "Payload / Drop Mass (kg)", min_value=0.0, max_value=target_mtow, step=0.05,
+            key="payload_mass_kg", help=TIPS["payload_mass_kg"],
+        )
+        s_g = st.number_input(
+            "Ground Run Limit S_g (m)", min_value=1.0, step=1.0, key="s_g", help=TIPS["s_g"]
+        )
         runway_friction = st.number_input(
-            "Runway Friction Coefficient",
-            min_value=0.0,
-            max_value=1.0,
-            step=0.01,
-            key="runway_friction",
+            "Runway Friction Coefficient", min_value=0.0, max_value=1.0, step=0.01,
+            key="runway_friction", help=TIPS["runway_friction"],
         )
 
     with col_p2:
@@ -171,38 +160,39 @@ def render_aircraft_params(climb_rate, v_climb):
         st.caption(f"Tırmanma Açısı (γ): **{climb_angle:.1f}°**")
 
         bank_angle = st.slider(
-            "Sizing Max Bank Angle φ (°)",
-            min_value=0.0,
-            max_value=80.0,
-            step=1.0,
-            key="bank_angle",
-            on_change=update_from_bank,
+            "Sizing Max Bank Angle φ (°)", min_value=0.0, max_value=80.0, step=1.0,
+            key="bank_angle", on_change=update_from_bank, help=TIPS["bank_angle"],
         )
 
         n_turn = st.slider(
-            "Sustained Turn Load Factor n",
-            min_value=1.0,
-            max_value=5.75,
-            step=0.05,
-            key="n_turn",
-            on_change=update_from_load,
+            "Sustained Turn Load Factor n", min_value=1.0, max_value=5.75, step=0.05,
+            key="n_turn", on_change=update_from_load, help=TIPS["n_turn"],
         )
 
     with col_p3:
         st.markdown("**Atmosphere & Aero Limits**")
-        cl_max_est = st.number_input("Estimated CL_max", min_value=0.1, step=0.05, key="cl_max_est")
-        rho = st.number_input("Density rho (kg/m^3)", min_value=0.1, format="%.3f", key="rho")
-        mu_air = st.number_input("Dynamic Viscosity mu (kg/(m*s))", format="%.3e", key="mu_air")
-        g = st.number_input("Gravity g (m/s^2)", min_value=1.0, format="%.5f", key="g")
+        cl_max_est = st.number_input(
+            "Estimated CL_max", min_value=0.1, step=0.05, key="cl_max_est", help=TIPS["cl_max_est"]
+        )
+        rho = st.number_input(
+            "Density rho (kg/m^3)", min_value=0.1, format="%.3f", key="rho", help=TIPS["rho"]
+        )
+        mu_air = st.number_input(
+            "Dynamic Viscosity mu (kg/(m*s))", format="%.3e", key="mu_air", help=TIPS["mu_air"]
+        )
+        g = st.number_input("Gravity g (m/s^2)", min_value=1.0, format="%.5f", key="g", help=TIPS["g"])
         cd0_active = st.number_input(
-            "Parasite Drag CD0", min_value=0.001, format="%.4f", key="cd0_active"
+            "Parasite Drag CD0", min_value=0.001, format="%.4f", key="cd0_active", help=TIPS["cd0_active"]
         )
         cd_to = st.number_input(
-            "Takeoff CD (CD_to)", min_value=0.001, step=0.005, format="%.3f", key="cd_to"
+            "Takeoff CD (CD_to)", min_value=0.001, step=0.005, format="%.3f", key="cd_to", help=TIPS["cd_to"]
         )
-        cl_to = st.number_input("Takeoff CL (CL_to)", min_value=0.01, step=0.05, key="cl_to")
+        cl_to = st.number_input(
+            "Takeoff CL (CL_to)", min_value=0.01, step=0.05, key="cl_to", help=TIPS["cl_to"]
+        )
 
     st.markdown("---")
+
     return dict(
         target_mtow=target_mtow,
         payload_mass_kg=payload_mass_kg,
@@ -221,26 +211,19 @@ def render_aircraft_params(climb_rate, v_climb):
 
 
 def render_segments(velocity_dict, velocity_options, target_mtow, payload_mass_kg):
-    # --- 1.3 MISSION PROPERTIES & INTERACTIVE MISSION SEGMENTS ---
+    """Segment builder. Returns one empty container per segment that Stage 4 fills with the segment checks."""
     st.subheader("1.3 Mission Properties & Segments Builder")
 
     mp_col1, mp_col2, mp_col3, mp_col4 = st.columns(4)
     with mp_col1:
-        target_flight_time = st.number_input(
-            "Maximum Flight Time Limit (min)",
-            min_value=1.0,
-            step=1.0,
-            key="target_flight_time",
-            on_change=sync_all_segments_from_global,
+        st.number_input(
+            "Maximum Flight Time Limit (min)", min_value=1.0, step=1.0, key="target_flight_time",
+            on_change=sync_all_segments_from_global, help=TIPS["target_flight_time"],
         )
     with mp_col2:
-        time_fos = st.number_input(
-            "Mission Time FoS (Factor of Safety)",
-            min_value=1.0,
-            max_value=3.0,
-            step=0.05,
-            key="time_fos",
-            on_change=sync_all_segments_from_global,
+        st.number_input(
+            "Mission Time FoS (Factor of Safety)", min_value=1.0, max_value=3.0, step=0.05, key="time_fos",
+            on_change=sync_all_segments_from_global, help=TIPS["time_fos"],
         )
 
     effective_target_time_min = get_effective_target_time()
@@ -259,22 +242,25 @@ def render_segments(velocity_dict, velocity_options, target_mtow, payload_mass_k
         )
 
     st.markdown(
-        "**Mission Segments** *(Edit **Time Fraction**, **Time (min)**, or **Distance (m)**)*"
+        "**Mission Segments** *(Edit **Time Fraction**, **Time (min)**, **Distance (m)** or, for climbing and "
+        "descending segments, **End Altitude**. Altitudes are above the field.)*"
     )
 
+    check_slots = {}
     for idx, seg in enumerate(list(st.session_state.mission_segments)):
         sid = seg["id"]
         if st.session_state.get(f"seg_vfwd_{sid}") not in velocity_options:
             st.session_state[f"seg_vfwd_{sid}"] = "V_cruise"
         if st.session_state.get(f"seg_vvert_{sid}") not in velocity_options:
             st.session_state[f"seg_vvert_{sid}"] = "Zero"
+        vertical = is_vertical(sid, velocity_dict)
+        start_alt = float(st.session_state.get(f"seg_alt_start_{sid}", 0.0))
 
         with st.container(border=True):
-            r1_c1, r1_c2, r1_c3, r1_c4, r1_c5, r1_c6 = st.columns([2.0, 1.5, 1.5, 1.1, 0.9, 0.5])
+            r1_c1, r1_c2, r1_c3, r1_c4, r1_c5, r1_c6 = st.columns([2.0, 1.5, 1.5, 1.1, 0.9, 0.6])
             with r1_c1:
                 seg["name"] = st.text_input(
-                    f"#{idx + 1} Segment Name",
-                    key=f"seg_name_{sid}",
+                    f"#{idx + 1} Segment Name", key=f"seg_name_{sid}", help=TIPS["seg_name"]
                 )
             with r1_c2:
                 seg["v_forward"] = st.selectbox(
@@ -283,96 +269,80 @@ def render_segments(velocity_dict, velocity_options, target_mtow, payload_mass_k
                     key=f"seg_vfwd_{sid}",
                     on_change=on_seg_vfwd_change,
                     args=(sid,),
+                    help=TIPS["seg_vfwd"],
                 )
             with r1_c3:
                 seg["v_vert"] = st.selectbox(
                     f"v_vert ({velocity_dict.get(st.session_state[f'seg_vvert_{sid}'], 0.0):.1f} m/s)",
                     options=velocity_options,
                     key=f"seg_vvert_{sid}",
+                    on_change=on_seg_vvert_change,
+                    args=(sid,),
+                    help=TIPS["seg_vvert"],
                 )
             with r1_c4:
                 seg["altitude"] = st.number_input(
-                    "Altitude (m)",
+                    "End Altitude (m)",
                     min_value=0.0,
                     max_value=5000.0,
                     step=10.0,
                     key=f"seg_alt_{sid}",
+                    on_change=on_seg_alt_change,
+                    args=(sid,),
+                    disabled=not vertical,
+                    help=TIPS["seg_alt"] if vertical else TIPS["seg_alt_level"],
                 )
+                st.caption(f"Starts at {start_alt:.1f} m")
             with r1_c5:
-                seg["loaded"] = st.checkbox(
-                    "Loaded?",
-                    key=f"seg_loaded_{sid}",
-                    help="Checked = MTOW; Unchecked = MTOW - Payload Mass",
-                )
+                seg["loaded"] = st.checkbox("Loaded?", key=f"seg_loaded_{sid}", help=TIPS["seg_loaded"])
                 seg["ground_roll"] = st.checkbox(
-                    "Ground Roll?",
-                    key=f"seg_ground_{sid}",
-                    help="Check for takeoff ground run friction & acceleration.",
+                    "Ground Roll?", key=f"seg_ground_{sid}", help=TIPS["seg_ground"]
                 )
             with r1_c6:
                 st.write("")
-                if st.button("🗑️", key=f"del_seg_btn_{sid}", help="Remove Segment"):
-                    remove_mission_segment(sid)
-                    st.rerun()
+                st.button(
+                    "Remove", key=f"del_seg_btn_{sid}", help=TIPS["seg_remove"],
+                    on_click=remove_mission_segment, args=(sid,),
+                )
 
             r2_c1, r2_c2, r2_c3, r2_c4, r2_c5 = st.columns(5)
             with r2_c1:
                 seg["time_frac"] = st.number_input(
-                    "Time Fraction (of Eff. Time)",
-                    min_value=0.0,
-                    max_value=5.0,
-                    step=0.01,
-                    format="%.4f",
-                    key=f"seg_frac_{sid}",
-                    on_change=on_seg_frac_change,
-                    args=(sid,),
+                    "Time Fraction (of Eff. Time)", min_value=0.0, max_value=5.0, step=0.01, format="%.4f",
+                    key=f"seg_frac_{sid}", on_change=on_seg_frac_change, args=(sid,), help=TIPS["seg_frac"],
                 )
             with r2_c2:
                 seg["time_m"] = st.number_input(
-                    "Time (min)",
-                    min_value=0.0,
-                    step=0.05,
-                    format="%.2f",
-                    key=f"seg_time_{sid}",
-                    on_change=on_seg_time_change,
-                    args=(sid,),
+                    "Time (min)", min_value=0.0, step=0.05, format="%.2f",
+                    key=f"seg_time_{sid}", on_change=on_seg_time_change, args=(sid,), help=TIPS["seg_time"],
                 )
             with r2_c3:
                 seg["distance_m"] = st.number_input(
-                    "Distance (m)",
-                    min_value=0.0,
-                    step=50.0,
-                    format="%.1f",
-                    key=f"seg_dist_{sid}",
-                    on_change=on_seg_dist_change,
-                    args=(sid,),
+                    "Distance (m)", min_value=0.0, step=50.0, format="%.1f",
+                    key=f"seg_dist_{sid}", on_change=on_seg_dist_change, args=(sid,), help=TIPS["seg_dist"],
                 )
             with r2_c4:
                 seg["pct_banked"] = st.number_input(
-                    "% Banked Travel",
-                    min_value=0.0,
-                    max_value=100.0,
-                    step=5.0,
-                    format="%.1f",
-                    key=f"seg_pbank_{sid}",
+                    "% Banked Travel", min_value=0.0, max_value=100.0, step=5.0, format="%.1f",
+                    key=f"seg_pbank_{sid}", help=TIPS["seg_pbank"],
                 )
             with r2_c5:
                 seg["bank_angle"] = st.number_input(
-                    "Segment Bank Angle φ (°)",
-                    min_value=0.0,
-                    max_value=75.0,
-                    step=5.0,
-                    format="%.1f",
-                    key=f"seg_bank_{sid}",
+                    "Segment Bank Angle φ (°)", min_value=0.0, max_value=75.0, step=5.0, format="%.1f",
+                    key=f"seg_bank_{sid}", help=TIPS["seg_bank"],
                 )
+
+            check_slots[sid] = st.container()
 
     btn_col1, btn_col2, btn_col3 = st.columns([1.5, 2.0, 3.5])
     with btn_col1:
-        if st.button("➕ Add Mission Segment", use_container_width=True):
-            add_mission_segment()
-            st.rerun()
+        st.button(
+            "Add Mission Segment", use_container_width=True, on_click=add_mission_segment, help=TIPS["add_segment"]
+        )
 
-    total_frac_sum = sum(s.get("time_frac", 0.0) for s in st.session_state.mission_segments)
+    total_frac_sum = sum(
+        st.session_state.get(f"seg_frac_{s['id']}", 0.0) for s in st.session_state.mission_segments
+    )
     total_mission_time_min = sum(
         st.session_state.get(f"seg_time_{s['id']}", 0.0) for s in st.session_state.mission_segments
     )
@@ -381,14 +351,10 @@ def render_segments(velocity_dict, velocity_options, target_mtow, payload_mass_k
     )
 
     with btn_col2:
-        if st.button("Normalize Time Fractions to 1.0", use_container_width=True):
-            if total_frac_sum > 0:
-                for s in st.session_state.mission_segments:
-                    sid = s["id"]
-                    s["time_frac"] = round(s["time_frac"] / total_frac_sum, 4)
-                    st.session_state[f"seg_frac_{sid}"] = float(s["time_frac"])
-                sync_all_segments_from_global()
-                st.rerun()
+        st.button(
+            "Normalize Time Fractions to 1.0", use_container_width=True,
+            on_click=normalize_time_fractions, help=TIPS["normalize"],
+        )
 
     with btn_col3:
         status_text = (
@@ -400,3 +366,7 @@ def render_segments(velocity_dict, velocity_options, target_mtow, payload_mass_k
             st.warning(status_text)
         else:
             st.success(status_text)
+
+    return dict(
+        segment_check_slots=check_slots,
+    )

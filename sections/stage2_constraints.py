@@ -5,6 +5,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 import streamlit as st
 
+from uav.tooltips import TIPS
+
 
 def render(
     rho,
@@ -24,9 +26,6 @@ def render(
     eta_motor_esc,
     target_mtow,
 ):
-    # -------------------------------------------------------------
-    # STAGE 2: P/W CONSTRAINT ANALYSIS
-    # -------------------------------------------------------------
     st.header("2. Master Constraint Analysis (Power-to-Weight)")
 
     eta_cruise = st.session_state.get("eta_cruise", 0.72)
@@ -36,14 +35,14 @@ def render(
     col_ar, col_plot = st.columns([1, 2])
 
     with col_ar:
-        ar = st.slider("Aspect Ratio (AR)", 4.0, 12.0, 7.0, step=0.5)
-        # Raymer straight-wing Oswald efficiency, clamped to realistic small-UAV max of 0.85
+        ar = st.slider("Aspect Ratio (AR)", 4.0, 12.0, 7.0, step=0.5, help=TIPS["ar"])
+        # Raymer straight-wing Oswald efficiency, limited to 0.85
         e0 = float(np.clip(1.78 * (1.0 - 0.045 * (ar**0.68)) - 0.64, 0.1, 0.85))
         k_factor = 1.0 / (math.pi * ar * e0)
         st.caption(f"Oswald Efficiency ($e_0$): **{e0:.3f}** | Induced Drag Factor ($k$): **{k_factor:.4f}**")
 
-        max_ws_plot = st.number_input("Plot Max W/S (kg/m^2)", value=16.0, step=1.0)
-        max_pw_plot = st.number_input("Plot Max P/W (W/kg)", value=350.0, step=25.0)
+        max_ws_plot = st.number_input("Plot Max W/S (kg/m^2)", value=16.0, step=1.0, help=TIPS["max_ws_plot"])
+        max_pw_plot = st.number_input("Plot Max P/W (W/kg)", value=350.0, step=25.0, help=TIPS["max_pw_plot"])
 
         q_cruise = 0.5 * rho * (v_cruise**2)
         q_climb = 0.5 * rho * (v_climb**2)

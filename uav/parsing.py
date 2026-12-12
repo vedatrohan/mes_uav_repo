@@ -1,38 +1,42 @@
-"""Parsing helpers for propeller names and locale-formatted numbers."""
+"""Parsing helpers for propeller names, locale-formatted numbers and sheet headers."""
+import math
 import re
 
 import numpy as np
 import pandas as pd
 
+_SIZE_PATTERN = re.compile(r"(\d+(?:\.\d+)?)\s*[xX*]\s*(\d+(?:\.\d+)?)")
+_NUMBER_PATTERN = re.compile(r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?")
+_TURKISH_MAP = str.maketrans({"ı": "i", "İ": "i", "ğ": "g", "ü": "u", "ş": "s", "ö": "o", "ç": "c"})
+
 
 def parse_prop_string(p_str):
-    p_str = str(p_str).upper().strip()
-    # 1. Check for explicit separators like '*' or 'X' (e.g., APC12*6, APC 10x4.5)
-    if "*" in p_str or "X" in p_str:
-        parts = re.split(r"\*|X", p_str)
-        dia_matches = re.findall(r"\d+\.?\d*", parts[0])
-        pitch_matches = re.findall(r"\d+\.?\d*", parts[1])
-        if dia_matches and pitch_matches:
-            return float(dia_matches[-1]), float(pitch_matches[0])
-    else:
-        # 2. Check for 4-digit codes without separators (e.g., 9047, 8043, 1047)
-        nums = re.findall(r"\d+", p_str)
-        if nums:
-            num_str = nums[-1]
-            if len(num_str) == 4:
-                dia = float(num_str[:2])
-                if dia >= 20:
-                    dia /= 10.0
-                pitch = float(num_str[2:]) / 10.0
-                return dia, pitch
+    """Returns (diameter_in, pitch_in) from names like 'APC 10x4.5', 'APC13*6.5', 'XOAR 12x6' or 'GWS8043'."""
+    text = str(p_str).replace(",", ".")
+    match = _SIZE_PATTERN.search(text)
+    if match:
+        return float(match.group(1)), float(match.group(2))
+
+    # Four-digit codes without a separator: 1047 -> 10 x 4.7, 8043 -> 8.0 x 4.3
+    codes = re.findall(r"\d{4}", text)
+    if codes:
+        code = codes[-1]
+        dia = float(code[:2])
+        if dia >= 20:
+            dia /= 10.0
+        return dia, float(code[2:]) / 10.0
     return None, None
 
 
 def parse_locale_float(val):
-    """Safely parses numbers formatted in either Turkish (1.250,5) or standard (1250.5) locale."""
+    """Parses numbers written in Turkish (1.250,5 / 1,34E-01) or standard (1250.5 / 1.34e-01) format."""
+    if val is None:
+        return np.nan
+    if isinstance(val, (int, float, np.integer, np.floating)) and not isinstance(val, bool):
+        return float(val) if not math.isnan(float(val)) else np.nan
     if pd.isna(val):
         return np.nan
-    s = str(val).strip()
+    s = str(val).strip().replace(" ", "")
     if "," in s and "." in s:
         if s.rfind(",") > s.rfind("."):
             s = s.replace(".", "").replace(",", ".")
@@ -40,13 +44,12 @@ def parse_locale_float(val):
             s = s.replace(",", "")
     elif "," in s:
         s = s.replace(",", ".")
-    match = re.search(r"[-+]?\d*\.?\d+", s)
+    match = _NUMBER_PATTERN.search(s)
     return float(match.group(0)) if match else np.nan
 
 
-def safe_get_coef(row, key, default=0.0):
-    """Safely extracts coefficient, avoiding NaN or missing column errors."""
-    if key in row and pd.notna(row[key]):
-        val = parse_locale_float(row[key])
-        return val if pd.notna(val) else default
-    return default
+
+def normalize_header(name):
+    """Lower-case, Turkish characters folded to ASCII, and only letters/digits kept: 'İç Direnç (m Ohm)' -> 'icdirencmohm'."""
+    text = str(name).strip().lower().translate(_TURKISH_MAP)
+    return re.sub(r"[^a-z0-9]", "", text)

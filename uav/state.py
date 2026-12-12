@@ -5,9 +5,6 @@ import streamlit as st
 
 
 def init_session_state(live_mtow_kg, live_payload_kg):
-    # -------------------------------------------------------------
-    # CONFIGURATION & STATE INITIALIZATION
-    # -------------------------------------------------------------
     default_config = {
         "target_mtow": float(live_mtow_kg),
         "payload_mass_kg": float(live_payload_kg),
@@ -17,7 +14,7 @@ def init_session_state(live_mtow_kg, live_payload_kg):
         "v_cruise": 16.0,
         "v_climb": 13.0,
         "climb_rate": 3.0,
-        "v_descent": -3.0,  # Negative for descent
+        "v_descent": -3.0,
         "bank_angle": 45.0,
         "n_turn": 1.41,
         "v_stall": 10.0,
@@ -33,6 +30,7 @@ def init_session_state(live_mtow_kg, live_payload_kg):
         "eta_climb": 0.65,
         "eta_to": 0.50,
         "eta_motor_esc": 0.82,
+        "eta_esc": 0.95,
         "sm_range": (8.0, 15.0),
         "target_flight_time": 8.0,
         "time_fos": 1.2,
@@ -45,11 +43,8 @@ def init_session_state(live_mtow_kg, live_payload_kg):
             st.session_state[key] = val
 
 
-# -------------------------------------------------------------
-# HELPER FUNCTIONS
-# -------------------------------------------------------------
 def get_velocity_dict():
-    """Returns the complete dictionary of defined generic speeds (m/s)."""
+    """Returns the pool of named speeds (m/s) that segments can select."""
     v_dict = {
         "Zero": 0.0,
         "V_stall": float(st.session_state.get("v_stall", 10.0)),
@@ -78,107 +73,43 @@ def get_effective_target_time():
 
 
 def init_mission_segments():
-    # -------------------------------------------------------------
-    # MISSION SEGMENTS INITIALIZATION
-    # -------------------------------------------------------------
-    if "mission_segments" not in st.session_state:
-        eff_t0 = get_effective_target_time()
-        v_map0 = get_velocity_dict()
+    """Creates the default mission once per session.
 
-        default_specs = [
-            {
-                "id": 0,
-                "name": "Takeoff",
-                "v_forward": "V_to_avg",
-                "v_vert": "Zero",
-                "time_frac": 0.05,
-                "pct_banked": 0.0,
-                "bank_angle": 0.0,
-                "altitude": 0.0,
-                "loaded": True,
-                "ground_roll": True,
-            },
-            {
-                "id": 1,
-                "name": "Climb",
-                "v_forward": "V_climb",
-                "v_vert": "V_vert_climb",
-                "time_frac": 0.15,
-                "pct_banked": 10.0,
-                "bank_angle": 20.0,
-                "altitude": 50.0,
-                "loaded": True,
-                "ground_roll": False,
-            },
-            {
-                "id": 2,
-                "name": "Cruise",
-                "v_forward": "V_cruise",
-                "v_vert": "Zero",
-                "time_frac": 0.35,
-                "pct_banked": 25.0,
-                "bank_angle": 35.0,
-                "altitude": 100.0,
-                "loaded": True,
-                "ground_roll": False,
-            },
-            {
-                "id": 3,
-                "name": "Drop Load",
-                "v_forward": "V_cruise",
-                "v_vert": "Zero",
-                "time_frac": 0.05,
-                "pct_banked": 0.0,
-                "bank_angle": 0.0,
-                "altitude": 80.0,
-                "loaded": False,
-                "ground_roll": False,
-            },
-            {
-                "id": 4,
-                "name": "RTB",
-                "v_forward": "V_cruise",
-                "v_vert": "Zero",
-                "time_frac": 0.30,
-                "pct_banked": 25.0,
-                "bank_angle": 35.0,
-                "altitude": 80.0,
-                "loaded": False,
-                "ground_roll": False,
-            },
-            {
-                "id": 5,
-                "name": "Land",
-                "v_forward": "V_stall",
-                "v_vert": "V_descent",
-                "time_frac": 0.10,
-                "pct_banked": 0.0,
-                "bank_angle": 0.0,
-                "altitude": 0.0,
-                "loaded": False,
-                "ground_roll": False,
-            },
-        ]
+    Level segments get a share of the effective mission time. Climb and descent
+    segments get an end altitude instead; their time follows from the vertical
+    speed. RTB takes whatever time is left so the fractions add up to 1.
+    """
+    if "mission_segments" in st.session_state:
+        return
 
-        for seg in default_specs:
-            t_m = round(seg["time_frac"] * eff_t0, 2)
-            vf = abs(v_map0.get(seg["v_forward"], 0.0))
-            d_m = round(vf * t_m * 60, 2)
-            seg["time_m"] = t_m
-            seg["distance_m"] = d_m
-            sid = seg["id"]
+    from uav.segments import resolve_altitudes, write_segment_state, set_segment_time
 
-            st.session_state[f"seg_name_{sid}"] = seg["name"]
-            st.session_state[f"seg_vfwd_{sid}"] = seg["v_forward"]
-            st.session_state[f"seg_vvert_{sid}"] = seg["v_vert"]
-            st.session_state[f"seg_frac_{sid}"] = float(seg["time_frac"])
-            st.session_state[f"seg_time_{sid}"] = float(seg["time_m"])
-            st.session_state[f"seg_dist_{sid}"] = float(seg["distance_m"])
-            st.session_state[f"seg_pbank_{sid}"] = float(seg["pct_banked"])
-            st.session_state[f"seg_bank_{sid}"] = float(seg["bank_angle"])
-            st.session_state[f"seg_alt_{sid}"] = float(seg["altitude"])
-            st.session_state[f"seg_loaded_{sid}"] = bool(seg["loaded"])
-            st.session_state[f"seg_ground_{sid}"] = bool(seg["ground_roll"])
+    default_specs = [
+        {"id": 0, "name": "Takeoff", "v_forward": "V_to_avg", "v_vert": "Zero", "time_frac": 0.05,
+         "pct_banked": 0.0, "bank_angle": 0.0, "altitude": 0.0, "loaded": True, "ground_roll": True},
+        {"id": 1, "name": "Climb", "v_forward": "V_climb", "v_vert": "V_vert_climb", "time_frac": 0.0,
+         "pct_banked": 10.0, "bank_angle": 20.0, "altitude": 100.0, "loaded": True, "ground_roll": False},
+        {"id": 2, "name": "Cruise", "v_forward": "V_cruise", "v_vert": "Zero", "time_frac": 0.40,
+         "pct_banked": 25.0, "bank_angle": 35.0, "altitude": 100.0, "loaded": True, "ground_roll": False},
+        {"id": 3, "name": "Drop Load", "v_forward": "V_cruise", "v_vert": "Zero", "time_frac": 0.05,
+         "pct_banked": 0.0, "bank_angle": 0.0, "altitude": 100.0, "loaded": False, "ground_roll": False},
+        {"id": 4, "name": "RTB", "v_forward": "V_cruise", "v_vert": "Zero", "time_frac": 0.0,
+         "pct_banked": 25.0, "bank_angle": 35.0, "altitude": 100.0, "loaded": False, "ground_roll": False},
+        {"id": 5, "name": "Land", "v_forward": "V_stall", "v_vert": "V_descent", "time_frac": 0.0,
+         "pct_banked": 0.0, "bank_angle": 0.0, "altitude": 0.0, "loaded": False, "ground_roll": False},
+    ]
 
-        st.session_state["mission_segments"] = default_specs
-        st.session_state["next_seg_id"] = 6
+    eff_t = get_effective_target_time()
+    st.session_state["mission_segments"] = default_specs
+    st.session_state["next_seg_id"] = 6
+    for seg in default_specs:
+        seg["time_m"] = round(seg["time_frac"] * eff_t, 3)
+        write_segment_state(seg)
+        set_segment_time(seg, seg["time_m"])
+
+    resolve_altitudes()
+
+    rtb = default_specs[4]
+    used = sum(float(st.session_state[f"seg_frac_{s['id']}"]) for s in default_specs if s is not rtb)
+    set_segment_time(rtb, max(0.0, 1.0 - used) * eff_t)
+    resolve_altitudes()

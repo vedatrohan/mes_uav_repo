@@ -1,67 +1,92 @@
 """Sidebar: database loading and live mass buildup from Google Drive."""
+import pandas as pd
 import streamlit as st
 
 from uav.data_sources import (
     database_sheet_id,
     design_sheet_gid,
     design_sheet_id,
-    load_and_clean_mass_table,
-    load_gsheet_csv,
+    load_mass_table,
+    load_motor_table,
+    load_prop_table,
     motor_sheet_gid,
     propeller_sheet_gid,
 )
+from uav.mass import summarize_mass_table
+
+FALLBACK_MTOW_KG = 3.0
+FALLBACK_PAYLOAD_KG = 0.5
+FALLBACK_X_CG_MM = 250.0
+
+
+def _load_database(loader, gid, label, data_notes):
+    try:
+        df, missing = loader(database_sheet_id, gid)
+        if missing:
+            data_notes.append(("warning", f"{label} sheet has no column for: {', '.join(missing)}."))
+        return df, None
+    except Exception as e:
+        return pd.DataFrame(), str(e)
 
 
 def render():
-    # -------------------------------------------------------------
-    # GOOGLE DRIVE / SHEETS MASS BUILDUP INGESTION
-    # -------------------------------------------------------------
     st.sidebar.header("Mass Buildup (Google Drive)")
 
-    df_motors = load_gsheet_csv(database_sheet_id, motor_sheet_gid, header_row=2)
-    df_props = load_gsheet_csv(database_sheet_id, propeller_sheet_gid, header_row=1)
+    assumptions = []
+    data_notes = []
 
-    # Fallbacks
-    live_mtow_kg = 3.0
-    live_payload_kg = 0.5
-    x_cg_mm = 250.0
+    df_motors, motor_error = _load_database(load_motor_table, motor_sheet_gid, "Motor", data_notes)
+    df_props, prop_error = _load_database(load_prop_table, propeller_sheet_gid, "Propeller", data_notes)
+
+    live_mtow_kg = FALLBACK_MTOW_KG
+    live_payload_kg = FALLBACK_PAYLOAD_KG
+    x_cg_mm = FALLBACK_X_CG_MM
+    x_cg_after_drop_mm = FALLBACK_X_CG_MM
+    cg_from_sheet = False
     use_live_sheet = False
-    df_mass = None
 
+    fallback_text = (
+        f"MTOW {FALLBACK_MTOW_KG:.1f} kg, payload {FALLBACK_PAYLOAD_KG:.1f} kg and CG {FALLBACK_X_CG_MM:.0f} mm "
+        "from the nose (before and after the drop). CG and static margin results are not meaningful."
+    )
     try:
-        df_mass = load_and_clean_mass_table(design_sheet_id, design_sheet_gid)
-        total_mass_gr = df_mass["Ağırlık(gr)"].sum()
+        df_mass, missing = load_mass_table(design_sheet_id, design_sheet_gid)
+        if missing:
+            data_notes.append(("warning", f"Mass sheet has no column for: {', '.join(missing)}."))
+        summary = summarize_mass_table(df_mass)
+        data_notes.extend(summary["issues"])
 
-        if total_mass_gr > 0:
-            live_mtow_kg = total_mass_gr / 1000.0
-
-            if "X (mm)" in df_mass.columns:
-                total_moment_x = (df_mass["Ağırlık(gr)"] * df_mass["X (mm)"]).sum()
-                x_cg_mm = total_moment_x / total_mass_gr
-
-            if "Kategori" in df_mass.columns:
-                norm_categories = (
-                    df_mass["Kategori"]
-                    .astype(str)
-                    .str.lower()
-                    .str.replace("ı", "i")
-                    .str.replace("ü", "u")
-                    .str.strip()
+        if summary["total_g"] > 0:
+            live_mtow_kg = summary["total_g"] / 1000.0
+            live_payload_kg = summary["payload_g"] / 1000.0
+            use_live_sheet = True
+            if summary["x_cg_mm"] is not None:
+                x_cg_mm = summary["x_cg_mm"]
+                x_cg_after_drop_mm = summary["x_cg_after_drop_mm"] if summary["x_cg_after_drop_mm"] is not None else x_cg_mm
+                cg_from_sheet = True
+            else:
+                assumptions.append(
+                    f"**CG**: no item in the mass sheet has an X coordinate. Using CG {FALLBACK_X_CG_MM:.0f} mm "
+                    "from the nose before and after the drop. Static margin results are not meaningful."
                 )
-                payload_mask = norm_categories.str.contains("faydali yuk|payload", regex=True)
-                payload_mass_gr = df_mass.loc[payload_mask, "Ağırlık(gr)"].sum()
-                live_payload_kg = payload_mass_gr / 1000.0
 
             st.sidebar.success("Mass table synced from Drive.")
             st.sidebar.metric("Live MTOW", f"{live_mtow_kg:.3f} kg")
             st.sidebar.metric("Payload Mass", f"{live_payload_kg:.3f} kg")
             st.sidebar.metric("Longitudinal CG (from Nose)", f"{x_cg_mm:.1f} mm")
-            use_live_sheet = True
+            st.sidebar.metric("CG after Payload Drop", f"{x_cg_after_drop_mm:.1f} mm")
         else:
-            st.sidebar.warning("Mass table is empty (sum = 0). Using manual defaults.")
+            df_mass = None
+            assumptions.append(f"**Mass sheet is empty** (total mass 0). Using {fallback_text}")
     except Exception as e:
-        st.sidebar.warning(f"Could not load live sheet: {e}")
-        st.sidebar.info("Falling back to manual weights.")
+        df_mass = None
+        assumptions.append(f"**Mass sheet could not be loaded** ({e}). Using {fallback_text}")
+
+    if motor_error:
+        data_notes.append(("error", f"Motor database could not be loaded: {motor_error}"))
+    if prop_error:
+        data_notes.append(("error", f"Propeller database could not be loaded: {prop_error}"))
+
     return dict(
         df_motors=df_motors,
         df_props=df_props,
@@ -69,5 +94,9 @@ def render():
         live_mtow_kg=live_mtow_kg,
         live_payload_kg=live_payload_kg,
         x_cg_mm=x_cg_mm,
+        x_cg_after_drop_mm=x_cg_after_drop_mm,
+        cg_from_sheet=cg_from_sheet,
         use_live_sheet=use_live_sheet,
+        assumptions=assumptions,
+        data_notes=data_notes,
     )

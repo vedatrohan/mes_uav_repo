@@ -1,21 +1,46 @@
-"""Propeller polynomial fits and motor/propeller operating-point solver."""
+"""Propeller curve fits and the combined propeller / motor / ESC operating-point solver.
+
+Motor model (brushed-equivalent DC model used for brushless motors in conceptual design):
+    torque constant     Kt = 60 / (2*pi*KV)               [N*m/A]
+    motor current       I  = Q / Kt + I0                  (I0 = no-load current)
+    motor voltage       Vm = RPM / KV + I * Rm            (back-EMF + resistive drop)
+    motor input power   P_in = Vm * I
+    shaft power         P_shaft = Q * omega
+    motor efficiency    eta_m = P_shaft / P_in            (copper loss I^2*Rm and no-load loss I0*V_emf)
+    battery power       P_batt = P_in / eta_esc
+    battery current     I_batt = P_batt / V_batt
+The ESC can supply at most the battery voltage, so a point is reachable only if Vm <= V_batt.
+Throttle is reported as Vm / V_batt.
+"""
+import math
+
 import numpy as np
+
+GENERIC_CT = [0.0, 0.0, -0.05, 0.100]
+GENERIC_CP = [0.0, 0.0, -0.02, 0.050]
 
 
 def calc_poly(coeffs, j):
+    """Cubic curve fit: coeffs = [a, b, c, d] for a*J^3 + b*J^2 + c*J + d."""
     return coeffs[0] * (j**3) + coeffs[1] * (j**2) + coeffs[2] * j + coeffs[3]
 
 
-def find_operating_point(V, T_req, v_batt, kv, ir_mohm, rho_local, ct_cf, cp_cf, D_m, eta_motor_esc):
-    """Finds propeller operating point accounting for altitude density and motor voltage sag under load."""
+def find_operating_point(V, T_req, v_batt, kv, ir_mohm, i0_a, eta_esc, rho_local, ct_cf, cp_cf, D_m):
+    """Finds the RPM that gives the required thrust at airspeed V.
+
+    Returns a dict with "status":
+      "idle"      - no thrust needed
+      "ok"        - operating point found
+      "no_thrust" - required thrust is more than the motor/propeller can give ("T_max" holds the most it can give)
+    """
     if T_req <= 0.1:
-        return {"RPM": 0.0, "J": 0.0, "Power": 0.0, "Current": 0.0, "Efficiency": 0.0, "Idle": True}
+        return {"status": "idle", "T_max": None}
 
     rpm_no_load = kv * v_batt
     if rpm_no_load <= 100 or D_m <= 0:
-        return None
+        return {"status": "no_thrust", "T_max": 0.0}
 
-    rpms = np.linspace(100, rpm_no_load, 1500)
+    rpms = np.linspace(100, rpm_no_load, 2000)
     ns = rpms / 60.0
     V_eff = max(V, 0.1)
 
@@ -23,34 +48,41 @@ def find_operating_point(V, T_req, v_batt, kv, ir_mohm, rho_local, ct_cf, cp_cf,
     CTs = calc_poly(ct_cf, Js)
     CPs = calc_poly(cp_cf, Js)
 
-    # Calculate electrical power and current at each RPM to check motor voltage sag limit
-    P_aero = rho_local * (ns**3) * (D_m**5) * np.maximum(CPs, 0.0)
-    P_elec = P_aero / eta_motor_esc
-    I_req = P_elec / max(v_batt, 0.1)
+    thrust = rho_local * (ns**2) * (D_m**4) * CTs
+    p_shaft = rho_local * (ns**3) * (D_m**5) * CPs
+    torque = p_shaft / (2.0 * math.pi * ns)
 
-    v_loaded = v_batt - I_req * (ir_mohm / 1000.0)
-    rpm_max_loaded = kv * np.maximum(0.0, v_loaded)
+    kt = 60.0 / (2.0 * math.pi * kv)
+    rm = ir_mohm / 1000.0
+    i_motor = torque / kt + i0_a
+    v_motor = rpms / kv + i_motor * rm
+    p_motor_in = v_motor * i_motor
+    p_batt = p_motor_in / max(eta_esc, 1e-3)
+    i_batt = p_batt / max(v_batt, 0.1)
 
-    valid = (CTs > 0) & (CPs > 0) & (rpms <= rpm_max_loaded)
+    valid = (CTs > 0) & (CPs > 0) & (v_motor <= v_batt)
     if not np.any(valid):
-        return None
+        return {"status": "no_thrust", "T_max": 0.0}
 
-    ns_v, CTs_v, CPs_v, Js_v = ns[valid], CTs[valid], CPs[valid], Js[valid]
-    P_elec_v, I_req_v = P_elec[valid], I_req[valid]
+    t_max = float(np.max(thrust[valid]))
+    reachable = np.where(valid & (thrust >= T_req))[0]
+    if len(reachable) == 0:
+        return {"status": "no_thrust", "T_max": t_max}
 
-    T_avail = rho_local * (ns_v**2) * (D_m**4) * CTs_v
-
-    if np.max(T_avail) < T_req:
-        return None
-
-    idx = np.argmin(np.abs(T_avail - T_req))
-    eta = Js_v[idx] * (CTs_v[idx] / CPs_v[idx]) if CPs_v[idx] > 0 else 0.0
-
+    i = reachable[0]
+    eta_prop = Js[i] * CTs[i] / CPs[i]
     return {
-        "RPM": float(ns_v[idx] * 60.0),
-        "J": float(Js_v[idx]),
-        "Power": float(P_elec_v[idx]),
-        "Current": float(I_req_v[idx]),
-        "Efficiency": float(np.clip(eta, 0.0, 1.0)),
-        "Idle": False,
+        "status": "ok",
+        "T_max": t_max,
+        "RPM": float(rpms[i]),
+        "J": float(Js[i]),
+        "Thrust": float(thrust[i]),
+        "Shaft Power": float(p_shaft[i]),
+        "Motor Power": float(p_motor_in[i]),
+        "Power": float(p_batt[i]),
+        "Motor Current": float(i_motor[i]),
+        "Current": float(i_batt[i]),
+        "Throttle": float(v_motor[i] / v_batt),
+        "Prop Efficiency": float(eta_prop),
+        "Motor Efficiency": float(p_shaft[i] / p_motor_in[i]) if p_motor_in[i] > 0 else 0.0,
     }

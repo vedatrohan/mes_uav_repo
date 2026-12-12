@@ -4,17 +4,13 @@ import math
 import numpy as np
 import streamlit as st
 
+from uav.tooltips import TIPS
+
 
 def render(s_req, mac, wingspan_total):
-    # -------------------------------------------------------------
-    # STAGE 7: EMPENNAGE SIZING & TAIL GEOMETRY
-    # -------------------------------------------------------------
     st.header("7. Empennage Sizing & Detailed Geometry")
     tl1, tl2 = st.columns(2)
 
-    # ==========================================
-    # 1. HORIZONTAL TAIL (HT)
-    # ==========================================
     with tl1:
         st.subheader("Horizontal Tail")
         l_h = st.slider(
@@ -23,9 +19,9 @@ def render(s_req, mac, wingspan_total):
             1.20,
             0.65,
             step=0.05,
-            help="Distance from Wing AC to Horizontal Tail AC (at tail MAC quarter-chord)",
+            help="Distance from Wing AC to Horizontal Tail AC (at tail MAC quarter-chord). " + TIPS["l_h"],
         )
-        v_h = st.slider("Volume Coefficient V_H", 0.40, 0.85, 0.60, step=0.05)
+        v_h = st.slider("Volume Coefficient V_H", 0.40, 0.85, 0.60, step=0.05, help=TIPS["v_h"])
 
         s_h = (v_h * s_req * mac) / l_h
 
@@ -49,20 +45,18 @@ def render(s_req, mac, wingspan_total):
 
         col_ar_h, col_b_h = st.columns(2)
         with col_ar_h:
-            ar_h = st.slider(
-                "Aspect Ratio (AR_H)", 2.0, 8.0, step=0.1, key="ar_h", on_change=sync_ht_from_ar
+            st.slider(
+                "Aspect Ratio (AR_H)", 2.0, 8.0, step=0.1, key="ar_h", on_change=sync_ht_from_ar, help=TIPS["ar_h"]
             )
         with col_b_h:
             b_h = st.slider(
-                "Span b_H (m)", 0.30, 2.00, step=0.01, key="b_h", on_change=sync_ht_from_b
+                "Span b_H (m)", 0.30, 2.00, step=0.01, key="b_h", on_change=sync_ht_from_b, help=TIPS["b_h"]
             )
 
-        taper_h = st.slider("Taper Ratio λ_H (c_tip / c_root)", 0.30, 1.00, 1.00, step=0.05)
+        taper_h = st.slider("Taper Ratio λ_H (c_tip / c_root)", 0.30, 1.00, 1.00, step=0.05, help=TIPS["taper_h"])
 
         c_root_h = (2.0 * s_h) / (b_h * (1.0 + taper_h))
-        c_tip_h = taper_h * c_root_h
         mac_h = (2.0 / 3.0) * c_root_h * ((1.0 + taper_h + taper_h**2) / (1.0 + taper_h))
-        y_mac_h = (b_h / 6.0) * ((1.0 + 2.0 * taper_h) / (1.0 + taper_h))
 
         ht_m1, ht_m2, ht_m3, ht_m4 = st.columns(4)
         ht_m1.metric("Area (S_H)", f"{s_h:.3f} m²")
@@ -70,9 +64,6 @@ def render(s_req, mac, wingspan_total):
         ht_m3.metric("Root Chord", f"{c_root_h * 100:.1f} cm")
         ht_m4.metric("MAC (c_H)", f"{mac_h * 100:.1f} cm")
 
-    # ==========================================
-    # 2. VERTICAL TAIL (VT)
-    # ==========================================
     with tl2:
         st.subheader("Vertical Tail")
         l_v = st.slider(
@@ -81,7 +72,7 @@ def render(s_req, mac, wingspan_total):
             1.20,
             0.65,
             step=0.05,
-            help="Distance from Wing AC to Vertical Tail AC",
+            help="Distance from Wing AC to Vertical Tail AC. " + TIPS["l_v"],
         )
 
         v_v = st.slider(
@@ -91,6 +82,7 @@ def render(s_req, mac, wingspan_total):
             value=0.040,
             step=0.005,
             format="%.3f",
+            help=TIPS["v_v"],
         )
 
         s_v = (v_v * s_req * wingspan_total) / l_v
@@ -115,20 +107,18 @@ def render(s_req, mac, wingspan_total):
 
         col_ar_v, col_b_v = st.columns(2)
         with col_ar_v:
-            ar_v = st.slider(
-                "Fin Aspect Ratio (AR_V)", 0.8, 4.0, step=0.1, key="ar_v", on_change=sync_vt_from_ar
+            st.slider(
+                "Fin Aspect Ratio (AR_V)", 0.8, 4.0, step=0.1, key="ar_v", on_change=sync_vt_from_ar, help=TIPS["ar_v"]
             )
         with col_b_v:
             b_v = st.slider(
-                "Height / Span b_V (m)", 0.15, 1.20, step=0.01, key="b_v", on_change=sync_vt_from_b
+                "Height / Span b_V (m)", 0.15, 1.20, step=0.01, key="b_v", on_change=sync_vt_from_b, help=TIPS["b_v"]
             )
 
-        taper_v = st.slider("Taper Ratio λ_V (c_tip / c_root)", 0.30, 1.00, 1.00, step=0.05)
+        taper_v = st.slider("Taper Ratio λ_V (c_tip / c_root)", 0.30, 1.00, 1.00, step=0.05, help=TIPS["taper_v"])
 
         c_root_v = (2.0 * s_v) / (b_v * (1.0 + taper_v))
-        c_tip_v = taper_v * c_root_v
         mac_v = (2.0 / 3.0) * c_root_v * ((1.0 + taper_v + taper_v**2) / (1.0 + taper_v))
-        z_mac_v = (b_v / 3.0) * ((1.0 + 2.0 * taper_v) / (1.0 + taper_v))
 
         vt_m1, vt_m2, vt_m3, vt_m4 = st.columns(4)
         vt_m1.metric("Area (S_V)", f"{s_v:.3f} m²")
@@ -138,11 +128,7 @@ def render(s_req, mac, wingspan_total):
     return dict(
         l_h=l_h,
         s_h=s_h,
-        b_h=b_h,
-        c_root_h=c_root_h,
-        c_tip_h=c_tip_h,
-        l_v=l_v,
-        b_v=b_v,
-        c_root_v=c_root_v,
-        c_tip_v=c_tip_v,
+        s_v=s_v,
+        mac_h=mac_h,
+        mac_v=mac_v,
     )

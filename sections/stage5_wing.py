@@ -3,37 +3,36 @@ import math
 
 import streamlit as st
 
+from uav.tooltips import TIPS
+
 
 def render(ar, s_req, rho, v_cruise, mu_air):
-    # -------------------------------------------------------------
-    # STAGE 5: WING SIZING
-    # -------------------------------------------------------------
     st.header("5. Wing Sizing")
     wingspan_total = math.sqrt(ar * s_req)
 
     col_w1, col_w2 = st.columns(2)
 
     with col_w1:
-        apply_taper = st.checkbox("Apply Wing Taper?", value=False)
+        apply_taper = st.checkbox("Apply Wing Taper?", value=False, help=TIPS["apply_taper"])
         if not apply_taper:
             lambda_val = 1.0
             c_root = s_req / wingspan_total
             c_tip = c_root
             mac = c_root
         else:
-            lambda_val = st.slider("Taper Ratio lambda (c_tip / c_root)", 0.2, 1.0, 0.65, step=0.05)
+            lambda_val = st.slider("Taper Ratio lambda (c_tip / c_root)", 0.2, 1.0, 0.65, step=0.05, help=TIPS["taper"])
             c_root = (2.0 / (1.0 + lambda_val)) * math.sqrt(s_req / ar)
             c_tip = lambda_val * c_root
             mac = (2.0 / 3.0) * c_root * ((1.0 + lambda_val + lambda_val**2) / (1.0 + lambda_val))
 
         x_le_wing = st.number_input(
-            "Wing Leading Edge Location from Nose X_LE (mm)", step=10.0, key="x_le_wing"
+            "Wing Leading Edge Location from Nose X_LE (mm)", step=10.0, key="x_le_wing", help=TIPS["x_le_wing"]
         )
         x_ac_wing = x_le_wing + (0.25 * mac * 1000.0)
 
         st.markdown("---")
         re_tip_threshold = st.slider(
-            "Tip Reynolds Warning Threshold", min_value=50000, max_value=300000, value=100000, step=10000
+            "Tip Reynolds Warning Threshold", min_value=50000, max_value=300000, value=100000, step=10000, help=TIPS["re_tip_threshold"]
         )
 
     with col_w2:
@@ -58,6 +57,8 @@ def render(ar, s_req, rho, v_cruise, mu_air):
         wingspan_total=wingspan_total,
         c_root=c_root,
         c_tip=c_tip,
+        lambda_val=lambda_val,
+        re_cruise=re_cruise,
         mac=mac,
         x_le_wing=x_le_wing,
         x_ac_wing=x_ac_wing,

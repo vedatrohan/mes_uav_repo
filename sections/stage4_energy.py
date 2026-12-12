@@ -3,11 +3,11 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from sections.checks import render_checks
+from uav.tooltips import TIPS
 
-def render(stages, total_energy_wh, batt_cap, v_batt_nominal, rpm_empty, eta_motor_esc):
-    # =========================================================
-    # MISSION ENERGY & BATTERY DEPLETION ANALYSIS
-    # =========================================================
+
+def render(stages, total_energy_wh, batt_cap, v_batt_nominal, rpm_empty, eta_motor_esc, segment_check_slots):
     st.markdown("---")
     st.subheader("Mission Energy & Battery Depletion Analysis")
 
@@ -20,9 +20,8 @@ def render(stages, total_energy_wh, batt_cap, v_batt_nominal, rpm_empty, eta_mot
             max_value=40.0,
             value=20.0,
             step=5.0,
-            help="Recommended minimum 20% landing reserve for LiPo longevity.",
+            help="Recommended minimum 20% landing reserve for LiPo longevity. " + TIPS["reserve_soc"],
         )
-        usable_energy_wh = total_energy_wh * (1.0 - (reserve_soc_pct / 100.0))
 
     with b_col4:
         avionics_power_w = st.number_input(
@@ -30,13 +29,12 @@ def render(stages, total_energy_wh, batt_cap, v_batt_nominal, rpm_empty, eta_mot
             min_value=0.0,
             value=15.0,
             step=5.0,
-            help="Telemetry, flight controller, receiver, and onboard computer baseline load.",
+            help="Telemetry, flight controller, receiver, and onboard computer baseline load. " + TIPS["avionics_power"],
         )
 
-    # --- Per-Segment Power, Time & Energy Step Simulation (Driven Directly by Stage 4) ---
+    # Step through the segments with the operating points from Stage 4.
     segment_energy_records = []
     remaining_capacity_mah = float(batt_cap)
-    remaining_energy_wh = float(total_energy_wh)
     has_power_failure = False
 
     for seg in st.session_state.mission_segments:
@@ -50,11 +48,11 @@ def render(stages, total_energy_wh, batt_cap, v_batt_nominal, rpm_empty, eta_mot
         v_op = stage_data["V"]
         op_point = stage_data["op"]
 
-        if op_point is not None:
-            p_prop_elec = op_point["Power"]
-            prop_rpm = op_point["RPM"]
+        if op_point["status"] != "no_thrust":
+            p_prop_elec = op_point.get("Power", 0.0)
+            prop_rpm = op_point.get("RPM", 0.0)
         else:
-            # Fallback approximation only when thrust genuinely exceeds motor/prop limits
+            # The motor/propeller cannot give this thrust: estimate the power so the table is still filled in.
             has_power_failure = True
             p_prop_elec = (t_req * max(v_op, 1.0)) / (
                 st.session_state.get("eta_cruise", 0.72) * eta_motor_esc
@@ -68,8 +66,12 @@ def render(stages, total_energy_wh, batt_cap, v_batt_nominal, rpm_empty, eta_mot
         spent_mah = (avg_current_a * (t_sec / 3600.0)) * 1000.0
 
         remaining_capacity_mah -= spent_mah
-        remaining_energy_wh -= spent_wh
         current_soc_pct = max(0.0, (remaining_capacity_mah / batt_cap) * 100.0)
+        if current_soc_pct < reserve_soc_pct:
+            battery_check = ("fail", f"Battery: {current_soc_pct:.1f}% SOC at the end of this segment, below the {reserve_soc_pct:.0f}% reserve.")
+        else:
+            battery_check = ("pass", f"Battery: {current_soc_pct:.1f}% SOC at the end of this segment ({spent_mah:.0f} mAh used).")
+        render_checks(segment_check_slots.get(sid), [battery_check])
 
         segment_energy_records.append(
             {
@@ -88,7 +90,6 @@ def render(stages, total_energy_wh, batt_cap, v_batt_nominal, rpm_empty, eta_mot
 
     df_mission_energy = pd.DataFrame(segment_energy_records)
 
-    # --- Mission Summary Metrics ---
     total_spent_mah = sum(r["Capacity Spent (mAh)"] for r in segment_energy_records)
     total_spent_wh = sum(r["Energy Spent (Wh)"] for r in segment_energy_records)
     final_soc = max(0.0, (remaining_capacity_mah / batt_cap) * 100.0)
@@ -126,7 +127,14 @@ def render(stages, total_energy_wh, batt_cap, v_batt_nominal, rpm_empty, eta_mot
             f"Pack C-Rate: {avg_mission_current / (batt_cap / 1000.0):.2f}C",
         )
 
-    if final_soc < reserve_soc_pct:
+    if has_power_failure:
+        st.error(
+            "**Mission not feasible:** one or more segments need more thrust than the motor and propeller can give "
+            "(see the FAIL lines in the segment checks). Their power was estimated as thrust x speed / "
+            f"({st.session_state.get('eta_cruise', 0.72):.2f} x {eta_motor_esc:.2f}), so the battery numbers below "
+            "are rough."
+        )
+    elif final_soc < reserve_soc_pct:
         st.error(
             f"**Battery Reserve Violated!** Mission ends at **{final_soc:.1f}% SOC**, "
             f"which is below your required **{reserve_soc_pct:.0f}%** safety reserve margin."
@@ -137,12 +145,6 @@ def render(stages, total_energy_wh, batt_cap, v_batt_nominal, rpm_empty, eta_mot
         st.success(
             f"**Battery Sizing Feasible:** Successfully completes mission with **{final_soc:.1f}% SOC remaining** "
             f"(≥ {reserve_soc_pct:.0f}% reserve limit)."
-        )
-
-    if has_power_failure:
-        st.warning(
-            "One or more powered segments required thrust exceeding the motor/propeller achievable operating envelope. "
-            "Fallback efficiency assumptions were used for those segments."
         )
 
     with st.expander("Detailed Segment Energy Consumption Table", expanded=True):
