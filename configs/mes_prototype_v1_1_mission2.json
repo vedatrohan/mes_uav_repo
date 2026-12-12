@@ -8,7 +8,7 @@
     "v_stall": 11.9,
     "k_to": 1.1,
     "v_climb": 14.5,
-    "v_cruise": 15.0,
+    "v_cruise": 17.5,
     "climb_rate": 3.0,
     "v_descent": -2.0,
     "s_g": 50.0,
