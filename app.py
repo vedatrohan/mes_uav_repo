@@ -21,7 +21,6 @@ from sections import (
     stage5_wing,
     stage6_airfoil,
     stage7_empennage,
-    stage8_flow5_export,
     stage8_stability,
     stage9_drag,
 )
@@ -66,8 +65,7 @@ run_stage(stage5_wing.render, ctx)
 run_stage(stage6_airfoil.render, ctx)
 run_stage(stage7_empennage.render, ctx)
 
-# 8. Flow5 export & stability
-run_stage(stage8_flow5_export.render, ctx)
+# 8. Stability
 run_stage(stage8_stability.render, ctx)
 
 # Drag buildup verification
