@@ -8,10 +8,15 @@ Altitude rules:
   and distance.
 - Editing a climbing/descending segment's time, fraction or distance (or its vertical speed) does the
   reverse: the end altitude follows from the new time.
+
+Ground-roll segments are timed by the takeoff run itself: accelerating evenly from rest to the liftoff
+speed over the ground run S_g takes t = 2 * S_g / V_liftoff, and the distance is S_g.
 """
+import math
+
 import streamlit as st
 
-from uav.state import get_effective_target_time, get_velocity_dict
+from uav.state import get_effective_target_time, get_takeoff_speed, get_velocity_dict
 
 SEGMENT_KEY_PREFIXES = [
     "seg_name_",
@@ -58,6 +63,54 @@ def is_vertical(sid, v_map=None):
     return abs(segment_vertical_speed(sid, v_map)) > _LEVEL_EPS
 
 
+def is_ground_roll(sid):
+    return bool(st.session_state.get(f"seg_ground_{sid}", False))
+
+
+def liftoff_speed(sid, v_map=None):
+    """V_to_avg stands for the takeoff run as a whole, so its liftoff speed is V_to; any other speed is the liftoff speed."""
+    v_map = v_map if v_map is not None else get_velocity_dict()
+    key = st.session_state.get(f"seg_vfwd_{sid}", "V_to_avg")
+    return get_takeoff_speed() if key == "V_to_avg" else abs(float(v_map.get(key, 0.0)))
+
+
+def _apply_ground_roll(seg, v_map):
+    sid = seg["id"]
+    s_g = float(st.session_state.get("s_g", 20.0))
+    v_lof = liftoff_speed(sid, v_map)
+    t_min = 2.0 * s_g / v_lof / 60.0 if v_lof > 0 else 0.0
+    set_segment_time(seg, t_min)
+    st.session_state[f"seg_dist_{sid}"] = round(s_g, 1)
+    seg["distance_m"] = round(s_g, 1)
+
+
+def is_fixed_time(sid, v_map=None):
+    """Segments whose time is set by something other than their fraction (altitude or ground run)."""
+    return is_ground_roll(sid) or is_vertical(sid, v_map)
+
+
+def banked_turn_cases(v_map=None):
+    """Turns flown in the mission: one entry per airborne segment that spends time banked."""
+    v_map = v_map if v_map is not None else get_velocity_dict()
+    cases = []
+    for seg in st.session_state.get("mission_segments", []):
+        sid = seg["id"]
+        bank = float(st.session_state.get(f"seg_bank_{sid}", 0.0))
+        pct = float(st.session_state.get(f"seg_pbank_{sid}", 0.0))
+        if is_ground_roll(sid) or bank <= 0.0 or pct <= 0.0:
+            continue
+        speed = abs(float(v_map.get(st.session_state.get(f"seg_vfwd_{sid}"), 0.0)))
+        if speed <= 0.0:
+            continue
+        cases.append({
+            "name": st.session_state.get(f"seg_name_{sid}", seg.get("name", "")),
+            "V": speed,
+            "bank": bank,
+            "n": 1.0 / max(math.cos(math.radians(bank)), 0.1),
+        })
+    return cases
+
+
 def set_segment_time(seg, t_min):
     """Sets a segment's time and updates its fraction and distance to match."""
     sid = seg["id"]
@@ -93,7 +146,10 @@ def resolve_altitudes(time_master_sids=()):
         st.session_state[f"seg_alt_start_{sid}"] = round(h, 1)
         issue = ""
 
-        if abs(vv) <= _LEVEL_EPS:
+        if is_ground_roll(sid):
+            _apply_ground_roll(seg, v_map)
+            target = actual = h
+        elif abs(vv) <= _LEVEL_EPS:
             target = actual = h
         elif sid in time_master_sids:
             t_min = float(st.session_state.get(f"seg_time_{sid}", 0.0))
@@ -170,6 +226,14 @@ def on_seg_vfwd_change(sid):
     seg = _find(sid)
     seg["v_forward"] = st.session_state[f"seg_vfwd_{sid}"]
     set_segment_time(seg, float(st.session_state[f"seg_time_{sid}"]))
+    if is_ground_roll(sid):
+        resolve_altitudes()
+
+
+def on_seg_ground_change(sid):
+    seg = _find(sid)
+    seg["ground_roll"] = is_ground_roll(sid)
+    resolve_altitudes(time_master_sids={sid})
 
 
 def on_seg_vvert_change(sid):
@@ -219,14 +283,14 @@ def remove_mission_segment(sid):
 def normalize_time_fractions():
     """Scales the level segments so all fractions add up to 1.
 
-    Climbing/descending segments keep their end altitude (and so their time). If they alone
-    already use the whole mission, every segment is scaled instead.
+    Climbing/descending segments keep their end altitude and ground-roll segments keep the time of
+    the takeoff run. If those alone already use the whole mission, every other segment is scaled instead.
     """
     segs = st.session_state.mission_segments
     v_map = get_velocity_dict()
     eff_t = get_effective_target_time()
-    fixed = sum(float(st.session_state[f"seg_frac_{s['id']}"]) for s in segs if is_vertical(s["id"], v_map))
-    level = [s for s in segs if not is_vertical(s["id"], v_map)]
+    fixed = sum(float(st.session_state[f"seg_frac_{s['id']}"]) for s in segs if is_fixed_time(s["id"], v_map))
+    level = [s for s in segs if not is_fixed_time(s["id"], v_map)]
     level_sum = sum(float(st.session_state[f"seg_frac_{s['id']}"]) for s in level)
 
     if level and level_sum > 0 and fixed < 1.0:

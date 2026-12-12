@@ -25,7 +25,7 @@ TIPS = {
         "the climb constraint and climb angle, and the distance, thrust, power and energy of segments flying at V_climb"
     ),
     "v_cruise": _c(
-        "the cruise and turn constraints, the cruise CL and section cl, Reynolds numbers, and the distance, "
+        "the cruise constraint, the turn constraint of turns flown at V_cruise, the cruise CL and section cl, Reynolds numbers, and the distance, "
         "thrust, power and energy of segments flying at V_cruise"
     ),
     "climb_rate": _c(
@@ -43,10 +43,8 @@ TIPS = {
     "target_mtow": _c("the wing area (and all wing and tail geometry), every thrust and power result, CL values, "
                       "stall checks and battery use"),
     "payload_mass_kg": _c("the mass after the drop, and so thrust, power, stall checks and energy of unloaded segments"),
-    "s_g": _c("the takeoff constraint in Stage 2 and the takeoff segment's required thrust"),
+    "s_g": _c("the takeoff constraint in Stage 2, and the takeoff segment's time, distance, thrust and energy"),
     "runway_friction": _c("the takeoff constraint in Stage 2 and the takeoff segment's required thrust"),
-    "bank_angle": _c("the load factor n and the turn constraint in Stage 2"),
-    "n_turn": _c("the bank angle and the turn constraint in Stage 2"),
     "cl_max_est": _c(_GEOMETRY_CHAIN + ", plus every stall check and the required airfoil cl_max"),
     "rho": _c(_GEOMETRY_CHAIN + ", plus the air density in every segment"),
     "mu_air": _c("the Reynolds numbers in Stages 5, 6 and the drag buildup"),
@@ -72,12 +70,17 @@ TIPS = {
     "seg_alt_level": "A level segment ends at its start altitude. Set a vertical speed to climb or descend.",
     "seg_loaded": _c("the mass in this segment (checked = MTOW, unchecked = MTOW minus payload): "
                      "thrust, power, stall check and energy"),
-    "seg_ground": _c("how thrust is computed for this segment: acceleration plus runway friction instead of steady flight"),
+    "seg_ground": _c("how thrust is computed for this segment (acceleration plus runway friction instead of "
+                     "steady flight) and its time, which then comes from the takeoff run: 2 x S_g / V_to"),
+    "seg_ground_time": "Set by the takeoff run: time = 2 x S_g / V_to and distance = S_g. "
+                       "Change S_g, the takeoff factor or V_stall to change it.",
     "seg_frac": _c("this segment's time and distance, its end altitude if it climbs or descends, and its energy"),
     "seg_time": _c("this segment's fraction and distance, its end altitude if it climbs or descends, and its energy"),
     "seg_dist": _c("this segment's time and fraction, its end altitude if it climbs or descends, and its energy"),
-    "seg_pbank": _c("this segment's induced drag, thrust, power, energy and stall check"),
-    "seg_bank": _c("this segment's load factor, induced drag, thrust, power, energy and stall check"),
+    "seg_pbank": _c("this segment's induced drag, thrust, power, energy and stall check, and whether it counts as a "
+                    "turn in the Stage 2 turn constraint"),
+    "seg_bank": _c("this segment's load factor, induced drag, thrust, power, energy and stall check, and the Stage 2 "
+                   "turn constraint if this is the hardest turn in the mission"),
     "seg_remove": "Removes this segment. Later segments then start from the altitude of the segment before it.",
     "add_segment": "Adds a level segment at the end of the mission.",
     "normalize": (

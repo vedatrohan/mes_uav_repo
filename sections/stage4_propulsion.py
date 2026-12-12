@@ -181,6 +181,8 @@ def _segment_checks(p, op, T_req, active_max_amp, active_max_power, prop_is_gene
             ))
 
     # Altitude
+    if p["ground"] and p["alt_start"] > 0.5:
+        checks.append(("warn", f"Ground roll: this segment starts at {p['alt_start']:.1f} m, not on the ground."))
     issue = st.session_state.get(f"seg_alt_issue_{sid}", "")
     if issue:
         checks.append(("fail", "Altitude: " + issue))

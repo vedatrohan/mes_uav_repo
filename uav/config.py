@@ -30,7 +30,7 @@ INPUT_LIMITS = {
     "target_mtow": (0.1, None), "payload_mass_kg": (0.0, None), "v_stall": (1.0, None),
     "k_to": (1.0, 1.5), "v_climb": (1.0, None), "v_cruise": (1.0, None), "climb_rate": (0.0, None),
     "v_descent": (-15.0, 0.0), "s_g": (1.0, None), "runway_friction": (0.0, 1.0),
-    "bank_angle": (0.0, 80.0), "n_turn": (1.0, 5.75), "cl_max_est": (0.1, None), "rho": (0.1, None),
+    "cl_max_est": (0.1, None), "rho": (0.1, None),
     "g": (1.0, None), "cd0_active": (0.001, None), "cd_to": (0.001, None), "cl_to": (0.01, None),
     "target_flight_time": (1.0, None), "time_fos": (1.0, 3.0), "eta_motor_esc": (0.70, 0.95),
     "ar": (4.0, 12.0), "batt_s": (1, 14), "batt_cap": (100, 50000), "c_motor_kv": (10.0, None),
@@ -47,6 +47,9 @@ INPUT_LIMITS = {
 # Stage 2 propeller efficiencies fed back from Stage 4. Saved so a loaded design reproduces exactly.
 FEEDBACK_KEYS = {"eta_cruise": 0.72, "eta_climb": 0.65, "eta_to": 0.50}
 MESSAGE_KEY = "config_message"
+
+# Inputs that older configuration files may contain but the tool no longer uses.
+REMOVED_INPUTS = {"bank_angle", "n_turn"}
 
 CHOICE_OPTIONS = {"motor_type": ("Database", "Custom"), "prop_type": ("Database", "Custom")}
 SM_LIMITS = (-5.0, 35.0)
@@ -156,7 +159,7 @@ def apply_config(cfg):
     for key in INPUT_DEFAULTS:
         if key in inputs:
             ss[key] = _coerce(key, inputs[key], notes)
-    unknown = sorted(set(inputs) - set(INPUT_DEFAULTS))
+    unknown = sorted(set(inputs) - set(INPUT_DEFAULTS) - REMOVED_INPUTS)
     if unknown:
         notes.append(f"Ignored unknown inputs: {', '.join(unknown)}.")
 

@@ -4,11 +4,13 @@ import streamlit as st
 
 from uav.segments import (
     add_mission_segment,
+    is_ground_roll,
     is_vertical,
     normalize_time_fractions,
     on_seg_alt_change,
     on_seg_dist_change,
     on_seg_frac_change,
+    on_seg_ground_change,
     on_seg_time_change,
     on_seg_vfwd_change,
     on_seg_vvert_change,
@@ -17,18 +19,6 @@ from uav.segments import (
 )
 from uav.state import get_effective_target_time, get_takeoff_speed, get_velocity_dict
 from uav.tooltips import TIPS
-
-
-def update_from_bank():
-    phi_rad = np.radians(st.session_state.bank_angle)
-    cos_phi = max(np.cos(phi_rad), 1e-4)
-    st.session_state.n_turn = float(np.clip(round(1.0 / cos_phi, 2), 1.0, 5.75))
-
-
-def update_from_load():
-    n = max(st.session_state.n_turn, 1.0)
-    phi_deg = np.degrees(np.arccos(1.0 / n))
-    st.session_state.bank_angle = float(np.clip(round(phi_deg, 1), 0.0, 80.0))
 
 
 def render_velocities():
@@ -147,7 +137,8 @@ def render_aircraft_params(climb_rate, v_climb):
             key="payload_mass_kg", help=TIPS["payload_mass_kg"],
         )
         s_g = st.number_input(
-            "Ground Run Limit S_g (m)", min_value=1.0, step=1.0, key="s_g", help=TIPS["s_g"]
+            "Ground Run Limit S_g (m)", min_value=1.0, step=1.0, key="s_g",
+            on_change=sync_all_segments_from_global, help=TIPS["s_g"],
         )
         runway_friction = st.number_input(
             "Runway Friction Coefficient", min_value=0.0, max_value=1.0, step=0.01,
@@ -161,15 +152,8 @@ def render_aircraft_params(climb_rate, v_climb):
         if climb_rate >= v_climb:
             st.warning("Rate of climb cannot exceed or equal climb airspeed!")
         st.caption(f"Tırmanma Açısı (γ): **{climb_angle:.1f}°**")
-
-        bank_angle = st.slider(
-            "Sizing Max Bank Angle φ (°)", min_value=0.0, max_value=80.0, step=1.0,
-            key="bank_angle", on_change=update_from_bank, help=TIPS["bank_angle"],
-        )
-
-        n_turn = st.slider(
-            "Sustained Turn Load Factor n", min_value=1.0, max_value=5.75, step=0.05,
-            key="n_turn", on_change=update_from_load, help=TIPS["n_turn"],
+        st.caption(
+            "Turns are sized from the mission: Stage 2 uses the bank angle and speed of every banked segment in 1.3."
         )
 
     with col_p3:
@@ -201,8 +185,6 @@ def render_aircraft_params(climb_rate, v_climb):
         payload_mass_kg=payload_mass_kg,
         s_g=s_g,
         runway_friction=runway_friction,
-        bank_angle=bank_angle,
-        n_turn=n_turn,
         cl_max_est=cl_max_est,
         rho=rho,
         mu_air=mu_air,
@@ -257,6 +239,7 @@ def render_segments(velocity_dict, velocity_options, target_mtow, payload_mass_k
         if st.session_state.get(f"seg_vvert_{sid}") not in velocity_options:
             st.session_state[f"seg_vvert_{sid}"] = "Zero"
         vertical = is_vertical(sid, velocity_dict)
+        ground = is_ground_roll(sid)
         start_alt = float(st.session_state.get(f"seg_alt_start_{sid}", 0.0))
 
         with st.container(border=True):
@@ -299,7 +282,8 @@ def render_segments(velocity_dict, velocity_options, target_mtow, payload_mass_k
             with r1_c5:
                 seg["loaded"] = st.checkbox("Loaded?", key=f"seg_loaded_{sid}", help=TIPS["seg_loaded"])
                 seg["ground_roll"] = st.checkbox(
-                    "Ground Roll?", key=f"seg_ground_{sid}", help=TIPS["seg_ground"]
+                    "Ground Roll?", key=f"seg_ground_{sid}", on_change=on_seg_ground_change, args=(sid,),
+                    help=TIPS["seg_ground"],
                 )
             with r1_c6:
                 st.write("")
@@ -312,17 +296,22 @@ def render_segments(velocity_dict, velocity_options, target_mtow, payload_mass_k
             with r2_c1:
                 seg["time_frac"] = st.number_input(
                     "Time Fraction (of Eff. Time)", min_value=0.0, max_value=5.0, step=0.01, format="%.4f",
-                    key=f"seg_frac_{sid}", on_change=on_seg_frac_change, args=(sid,), help=TIPS["seg_frac"],
+                    key=f"seg_frac_{sid}", on_change=on_seg_frac_change, args=(sid,),
+                    disabled=ground, help=TIPS["seg_ground_time"] if ground else TIPS["seg_frac"],
                 )
             with r2_c2:
                 seg["time_m"] = st.number_input(
                     "Time (min)", min_value=0.0, step=0.05, format="%.2f",
-                    key=f"seg_time_{sid}", on_change=on_seg_time_change, args=(sid,), help=TIPS["seg_time"],
+                    key=f"seg_time_{sid}", on_change=on_seg_time_change, args=(sid,),
+                    disabled=ground, help=TIPS["seg_ground_time"] if ground else TIPS["seg_time"],
                 )
+                if ground:
+                    st.caption(f"Takeoff run: 2 x S_g / V_to = {st.session_state[f'seg_time_{sid}'] * 60:.1f} s")
             with r2_c3:
                 seg["distance_m"] = st.number_input(
                     "Distance (m)", min_value=0.0, step=50.0, format="%.1f",
-                    key=f"seg_dist_{sid}", on_change=on_seg_dist_change, args=(sid,), help=TIPS["seg_dist"],
+                    key=f"seg_dist_{sid}", on_change=on_seg_dist_change, args=(sid,),
+                    disabled=ground, help=TIPS["seg_ground_time"] if ground else TIPS["seg_dist"],
                 )
             with r2_c4:
                 seg["pct_banked"] = st.number_input(

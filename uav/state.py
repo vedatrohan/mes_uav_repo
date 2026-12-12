@@ -17,8 +17,6 @@ INPUT_DEFAULTS = {
     "v_descent": -3.0,
     "s_g": 20.0,
     "runway_friction": 0.08,
-    "bank_angle": 45.0,
-    "n_turn": 1.41,
     "cl_max_est": 1.4,
     "rho": 1.225,
     "mu_air": 1.789e-5,

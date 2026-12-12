@@ -5,6 +5,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import streamlit as st
 
+from uav.segments import banked_turn_cases
 from uav.tooltips import TIPS
 
 
@@ -19,7 +20,7 @@ def render(
     cl_max_est,
     g,
     cd0_active,
-    n_turn,
+    velocity_dict,
     s_g,
     cd_to,
     cl_to,
@@ -63,9 +64,6 @@ def render(
             + (q_climb * cd0_active / ws_crit_pa)
             + (k_factor * (cos_gamma_cl**2) * ws_crit_pa / q_climb)
         )
-        tw_turn = q_cruise * (
-            (cd0_active / ws_crit_pa) + ws_crit_pa * k_factor * ((n_turn / q_cruise) ** 2)
-        )
         tw_to = (
             ((v_to**2) / (2 * g * s_g))
             + (q_to_avg * cd_to / ws_crit_pa)
@@ -75,9 +73,26 @@ def render(
         pw_crit = {
             "Cruise": (tw_cruise * g * v_cruise) / (eta_cruise * eta_motor_esc),
             "Climb": (tw_climb * g * v_climb) / (eta_climb * eta_motor_esc),
-            "Turn": (tw_turn * g * v_cruise) / (eta_cruise * eta_motor_esc),
             "Takeoff Ground Run": (tw_to * g * v_to_avg) / (eta_to * eta_motor_esc),
         }
+
+        # Turn constraint: every banked mission segment as a level turn at its own speed and bank angle.
+        def turn_pw(case, ws):
+            q_t = 0.5 * rho * case["V"] ** 2
+            tw = q_t * ((cd0_active / ws) + ws * k_factor * ((case["n"] / q_t) ** 2))
+            return (tw * g * case["V"]) / (eta_cruise * eta_motor_esc)
+
+        turn_cases = banked_turn_cases(velocity_dict)
+        turn_case = max(turn_cases, key=lambda c: turn_pw(c, ws_crit_pa)) if turn_cases else None
+        if turn_case is not None:
+            pw_crit["Turn"] = turn_pw(turn_case, ws_crit_pa)
+            st.caption(
+                f"Turn sizing: **{turn_case['name']}** segment, {turn_case['bank']:.0f}° bank "
+                f"(n = {turn_case['n']:.2f}) at {turn_case['V']:.1f} m/s, the hardest of "
+                f"{len(turn_cases)} banked segment(s)."
+            )
+        else:
+            st.caption("Turn sizing: no segment in the mission spends time banked, so there is no turn constraint.")
 
         governing_phase = max(pw_crit, key=pw_crit.get)
         opt_pw = pw_crit[governing_phase]
@@ -100,9 +115,6 @@ def render(
             + (q_climb * cd0_active / ws_pa_range)
             + (k_factor * (cos_gamma_cl**2) * ws_pa_range / q_climb)
         )
-        tw_t = q_cruise * (
-            (cd0_active / ws_pa_range) + ws_pa_range * k_factor * ((n_turn / q_cruise) ** 2)
-        )
         # Liftoff speed rises with wing loading: V_to = k_to * V_stall(W/S).
         v_to_curve = k_to * np.sqrt(2.0 * ws_pa_range / (rho * cl_max_est))
         v_to_avg_curve = v_to_curve / math.sqrt(2)
@@ -115,13 +127,17 @@ def render(
 
         pw_c = (tw_c * g * v_cruise) / (eta_cruise * eta_motor_esc)
         pw_cl = (tw_cl * g * v_climb) / (eta_climb * eta_motor_esc)
-        pw_t = (tw_t * g * v_cruise) / (eta_cruise * eta_motor_esc)
+        curves = [pw_c, pw_cl]
         pw_to_curve = (tw_to_curve * g * v_to_avg_curve) / (eta_to * eta_motor_esc)
 
         fig_pw, ax = plt.subplots(figsize=(7, 4.5), dpi=100)
         ax.plot(ws_kgm2_range, pw_c, label="Cruise", color="crimson")
         ax.plot(ws_kgm2_range, pw_cl, label="Climb", color="royalblue")
-        ax.plot(ws_kgm2_range, pw_t, label="Turn", color="purple")
+        if turn_case is not None:
+            pw_t = turn_pw(turn_case, ws_pa_range)
+            curves.append(pw_t)
+            ax.plot(ws_kgm2_range, pw_t, label=f"Turn ({turn_case['name']}, {turn_case['bank']:.0f}°)",
+                    color="purple")
         ax.plot(ws_kgm2_range, pw_to_curve, label="Takeoff", color="forestgreen")
         ax.axvline(x=opt_ws_kgm2, label="Stall Limit", color="black", linestyle="--", lw=1.5)
         ax.plot(
@@ -132,7 +148,7 @@ def render(
             label=f"Design Point ({opt_ws_kgm2:.2f}, {opt_pw:.1f})",
         )
 
-        upper_pw = np.maximum.reduce([pw_c, pw_cl, pw_t, pw_to_curve])
+        upper_pw = np.maximum.reduce(curves + [pw_to_curve])
         feasible_mask = ws_kgm2_range <= opt_ws_kgm2
         ax.fill_between(
             ws_kgm2_range[feasible_mask],
