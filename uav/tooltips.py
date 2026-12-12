@@ -133,6 +133,10 @@ TIPS = {
     "ar_v": _c("the vertical tail height and chords (its area stays the same)"),
     "b_v": _c("the vertical tail aspect ratio and chords (its area stays the same)"),
     "taper_v": _c("the vertical tail root and tip chords and MAC"),
+    # Competition
+    "t1_altitude": _c("the Task 1 climb, the altitude check and the Task 1 time and battery use"),
+    "t1_bank": _c("the Task 1 turn radius around the poles, the figure-eight lap length and number of laps, "
+                  "the area check, and the Task 1 thrust, stall check and battery use"),
     # Stability
     "sm_range": "Pass/fail limits only. Changing them changes no results.",
     "tail_eff": _c("the neutral point and the static margin before and after the drop"),

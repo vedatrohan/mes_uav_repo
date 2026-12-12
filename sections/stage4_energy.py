@@ -4,6 +4,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from sections.checks import render_checks
+from uav.engine import mission_energy
 from uav.tooltips import TIPS
 
 
@@ -33,60 +34,29 @@ def render(stages, total_energy_wh, batt_cap, v_batt_nominal, rpm_empty, eta_mot
         )
 
     # Step through the segments with the operating points from Stage 4.
-    segment_energy_records = []
-    remaining_capacity_mah = float(batt_cap)
-    has_power_failure = False
-
-    for seg in st.session_state.mission_segments:
-        sid = seg["id"]
-        stage_data = stages[sid]
-        seg_name = stage_data["name"]
-        t_min = float(st.session_state.get(f"seg_time_{sid}", seg.get("time_m", 0.0)))
-        t_sec = t_min * 60.0
-
-        t_req = stage_data["T_req"]
-        v_op = stage_data["V"]
-        op_point = stage_data["op"]
-
-        if op_point["status"] != "no_thrust":
-            p_prop_elec = op_point.get("Power", 0.0)
-            prop_rpm = op_point.get("RPM", 0.0)
+    order = [seg["id"] for seg in st.session_state.mission_segments]
+    seg_inputs = [
+        {"name": stages[sid]["name"], "V_op": stages[sid]["V"],
+         "time_min": float(st.session_state.get(f"seg_time_{sid}", 0.0))}
+        for sid in order
+    ]
+    energy = mission_energy(
+        seg_inputs, [stages[sid]["op"] for sid in order], [stages[sid]["T_req"] for sid in order],
+        {"batt_cap": batt_cap, "batt_s": round(v_batt_nominal / 3.7), "avionics_power": avionics_power_w,
+         "reserve_soc": reserve_soc_pct, "eta_motor_esc": eta_motor_esc},
+        st.session_state.get("eta_cruise", 0.72), {"kv": rpm_empty / v_batt_nominal},
+    )
+    segment_energy_records = energy["records"]
+    remaining_capacity_mah = energy["remaining_mah"]
+    has_power_failure = energy["power_failure"]
+    for sid, record in zip(order, segment_energy_records):
+        soc = record["Ending SOC (%)"]
+        if soc < reserve_soc_pct:
+            check = ("fail", f"Battery: {soc:.1f}% SOC at the end of this segment, below the {reserve_soc_pct:.0f}% reserve.")
         else:
-            # The motor/propeller cannot give this thrust: estimate the power so the table is still filled in.
-            has_power_failure = True
-            p_prop_elec = (t_req * max(v_op, 1.0)) / (
-                st.session_state.get("eta_cruise", 0.72) * eta_motor_esc
-            )
-            prop_rpm = rpm_empty
-
-        p_total_elec = p_prop_elec + avionics_power_w
-        avg_current_a = p_total_elec / v_batt_nominal
-
-        spent_wh = p_total_elec * (t_sec / 3600.0)
-        spent_mah = (avg_current_a * (t_sec / 3600.0)) * 1000.0
-
-        remaining_capacity_mah -= spent_mah
-        current_soc_pct = max(0.0, (remaining_capacity_mah / batt_cap) * 100.0)
-        if current_soc_pct < reserve_soc_pct:
-            battery_check = ("fail", f"Battery: {current_soc_pct:.1f}% SOC at the end of this segment, below the {reserve_soc_pct:.0f}% reserve.")
-        else:
-            battery_check = ("pass", f"Battery: {current_soc_pct:.1f}% SOC at the end of this segment ({spent_mah:.0f} mAh used).")
-        render_checks(segment_check_slots.get(sid), [battery_check])
-
-        segment_energy_records.append(
-            {
-                "Segment": seg_name,
-                "Duration (min)": t_min,
-                "Req Thrust (N)": t_req,
-                "Prop RPM": prop_rpm,
-                "Total Power (W)": p_total_elec,
-                "Current Draw (A)": avg_current_a,
-                "Energy Spent (Wh)": spent_wh,
-                "Capacity Spent (mAh)": spent_mah,
-                "Ending SOC (%)": current_soc_pct,
-                "Rem. Cap (mAh)": max(0.0, remaining_capacity_mah),
-            }
-        )
+            check = ("pass", f"Battery: {soc:.1f}% SOC at the end of this segment "
+                             f"({record['Capacity Spent (mAh)']:.0f} mAh used).")
+        render_checks(segment_check_slots.get(sid), [check])
 
     df_mission_energy = pd.DataFrame(segment_energy_records)
 

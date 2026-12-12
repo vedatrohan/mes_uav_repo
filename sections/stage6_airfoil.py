@@ -12,21 +12,13 @@ Method (Schrenk's approximation):
         required airfoil cl_max     = CL_max (wing) * peak factor
     The method assumes an untwisted, unswept wing; washout lowers the outboard cl.
 """
-import math
-
 import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 
+from uav.engine import spanwise_cl_ratio
+
 TIP_STALL_STATION = 0.6  # peak cl outboard of 60% semispan means tip stall tendency
-
-
-def spanwise_cl_ratio(wingspan, s_ref, c_root, taper, n=201):
-    """Returns (2y/b, cl(y)/CL) for a straight-tapered wing using Schrenk's approximation."""
-    eta = np.linspace(0.0, 0.995, n)
-    chord = c_root * (1.0 - (1.0 - taper) * eta)
-    c_ell = (4.0 * s_ref / (math.pi * wingspan)) * np.sqrt(1.0 - eta**2)
-    return eta, 0.5 * (1.0 + c_ell / chord)
 
 
 def render(target_mtow, payload_mass_kg, g, rho, v_cruise, s_req, cl_max_est, wingspan_total, c_root,

@@ -21,6 +21,10 @@ from sections import (  # noqa: E402
     assumptions_banner,
     config_panel,
     header,
+    report_panel,
+    requirements,
+    shortlist_panel,
+    sweep_panel,
     sidebar_mass,
     stage1_mission,
     stage2_constraints,
@@ -83,6 +87,18 @@ run_stage(stage8_stability.render, ctx)
 
 # Drag buildup verification
 run_stage(stage9_drag.render, ctx)
+
+# 9. Competition requirements (both tasks, through the analysis engine)
+requirements.render(ctx)
+
+# 10. Propulsion shortlist
+run_stage(shortlist_panel.render, ctx)
+
+# 11. Parameter sweep
+sweep_panel.render(ctx)
+
+# 12. Report figures
+report_panel.render(ctx)
 
 assumptions_banner.render(banner_slot, ctx["assumptions"], ctx["stage3_assumptions"], ctx["data_notes"])
 

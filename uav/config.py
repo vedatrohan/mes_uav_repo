@@ -40,7 +40,7 @@ INPUT_LIMITS = {
     "avionics_power": (0.0, None), "taper_ratio": (0.2, 1.0), "re_tip_threshold": (50000, 300000),
     "l_h": (0.40, 1.20), "v_h": (0.40, 0.85), "ar_h": (2.0, 8.0), "taper_h": (0.30, 1.00),
     "l_v": (0.40, 1.20), "v_v": (0.020, 0.060), "ar_v": (0.8, 4.0), "taper_v": (0.30, 1.00),
-    "tail_eff": (0.20, 0.70), "fuse_len": (0.1, None), "fuse_dia": (0.01, None),
+    "tail_eff": (0.20, 0.70), "t1_altitude": (5.0, 500.0), "t1_bank": (5.0, 70.0), "fuse_len": (0.1, None), "fuse_dia": (0.01, None),
     "boom_len": (0.0, None), "boom_dia": (0.001, None), "wing_q": (1.0, 1.6), "tail_q": (1.0, 1.3),
     "misc_drag_pct": (0.0, 60.0), "cd_min_wing": (0.001, None), "cd_min_tail": (0.001, None),
     **{f"gear_{i}": (0.0, None) for i in range(8)},

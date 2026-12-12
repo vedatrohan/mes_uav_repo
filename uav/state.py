@@ -71,6 +71,9 @@ INPUT_DEFAULTS = {
     "v_v": 0.040,
     "ar_v": 1.8,
     "taper_v": 1.0,
+    # Competition Task 1
+    "t1_altitude": 50.0,
+    "t1_bank": 30.0,
     # Stability
     "sm_range": (8.0, 15.0),
     "tail_eff": 0.45,
