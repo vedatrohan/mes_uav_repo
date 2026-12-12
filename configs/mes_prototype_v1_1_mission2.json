@@ -27,7 +27,7 @@
     "max_ws_plot": 16.0,
     "max_pw_plot": 350.0,
     "batt_s": 6,
-    "batt_cap": 7000,
+    "batt_cap": 3500,
     "motor_type": "Database",
     "c_motor_kv": 1000.0,
     "c_motor_weight": 100.0,
